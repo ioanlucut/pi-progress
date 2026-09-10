@@ -36,7 +36,7 @@ export function registerWhereNow(
   const runSideProcess = dependencies.runSideProcess ?? runPiSideProcess;
   pi.registerCommand(COMMAND_NAME, {
     description:
-      'Show previous, current, and next implementation status in an ephemeral terminal panel',
+      'Show the high-level work still remaining in the current coding session',
     handler: async (args, ctx) => {
       if (ctx.mode !== 'tui') {
         ctx.ui.notify(

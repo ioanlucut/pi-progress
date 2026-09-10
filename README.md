@@ -1,6 +1,6 @@
 # x-where-now
 
-Global Pi extension for an ephemeral implementation-status side view.
+Global Pi extension that asks the required `show-me` skill for an ephemeral, high-level view of current progress and remaining work.
 
 ## Usage
 
@@ -9,23 +9,20 @@ Global Pi extension for an ephemeral implementation-status side view.
 /x-where-now payment flow
 ```
 
-`/x-where-now` snapshots the current compaction-aware conversation, records whether the main agent is active, and collects read-only Git state plus recent `task_plan.md`, `progress.md`, and `findings.md` files under `docs/`. It starts an ephemeral Pi child process with the current model and sends a literal `/skill:show-me` invocation pinned to the installed skill file. Pi's native Markdown renderer displays only a compact status path:
+`/x-where-now` snapshots the current compaction-aware conversation, records whether the main agent is active, and collects read-only Git state, live metadata for the current GitHub pull request, and the most recently active `planning-with-files` folder under `docs/`. It starts an ephemeral Pi child process with the current model and sends a literal `/skill:show-me` invocation pinned to the installed skill file.
 
-```text
-Previous
-  ↓
-Now
-  ↓
-Next
-```
+The extension supplies status evidence, not a presentation template. It asks `show-me` to explain where the work stands and what remains, then renders the skill's complete response unchanged. The skill chooses whether a diagram, tree, prose, Markdown sections, or another supported visual best explains the current state.
 
-A blocker appears only when the evidence shows one. If the model adds prose around its fenced diagram, the extension discards that noise before rendering. The optional argument narrows the report without hiding status relevant to that focus.
+The result appears in an opaque, bordered panel anchored at the right-center of the terminal. Every row is background-painted so concurrent main-thread output cannot show through it. The title, scroll hint, and border stay fixed while only the skill response scrolls.
+
+The latest user request and active conversation define scope. The plan supplies the work breakdown, while progress, findings, Git, and pull-request checks provide completion evidence. Newer explicit user decisions override stale plan text, unrelated dirty files do not become invented work, and material unresolved workstreams stay visible above implementation minutiae.
 
 ## Boundaries
 
 - The child process receives no tools, extensions, context files, or other discovered skills; only the exact installed `show-me` skill is loaded.
-- Evidence collection runs only read-only Git commands and reads matching planning documents.
+- Evidence collection runs only read-only Git and GitHub CLI commands and reads at most the three recognized planning documents from the most recently modified planning folder.
 - The child uses `--no-session`, and the terminal overlay is never appended to the main Pi session.
+- The extension does not impose headings, ordering, counts, icons, diagram structure, or a prose template on the skill response.
 - No report, history, or extension state is persisted to disk.
 - Escape dismisses the overlay and cancels only the side call.
-- Reports created while the main agent is active include every session entry available at invocation; still-running operations are labeled incomplete when the evidence cannot prove their outcome.
+- Reports created while the main agent is active include every session entry available at invocation; still-running operations remain unresolved unless the evidence proves their outcome.

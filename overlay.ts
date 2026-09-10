@@ -18,16 +18,17 @@ import {
 } from '@earendil-works/pi-tui';
 
 const MAX_HEIGHT_RATIO = 0.85;
-const SIDE_PADDING = '  ';
-const BODY_PADDING = '    ';
-const PENDING_TEXT = 'Inspecting conversation, Git, and plans…';
+const PANEL_PADDING = 2;
+const FIXED_FRAME_ROWS = 4;
+const PENDING_TEXT = 'Finding the high-level work still remaining…';
 const FOOTER = '↑/↓ to scroll · Esc to dismiss';
 
 const OVERLAY_OPTIONS: OverlayOptions = {
-  anchor: 'bottom-center',
-  width: '100%',
+  anchor: 'right-center',
+  width: '78%',
+  minWidth: 56,
   maxHeight: `${MAX_HEIGHT_RATIO * 100}%`,
-  margin: { left: 0, right: 0, bottom: 0 },
+  margin: { top: 1, right: 1, bottom: 1 },
 };
 
 type OverlayMode = 'answer' | 'error' | 'pending';
@@ -112,26 +113,29 @@ class WhereNowPanel implements Component, WhereOverlayController {
   }
 
   render(width: number): string[] {
-    const natural = [
-      this.renderBanner(width),
-      '',
-      ...this.renderBody(width),
-      '',
-      SIDE_PADDING + truncateToWidth(
-        this.theme.fg('dim', FOOTER),
-        Math.max(1, width - SIDE_PADDING.length),
-        '…',
-        false,
-      ),
-    ];
     const terminalRows = this.tui.terminal.rows ?? 24;
-    const maxRows = Math.max(4, Math.floor(terminalRows * MAX_HEIGHT_RATIO));
-    if (natural.length <= maxRows) return natural;
-
-    const overflow = natural.length - maxRows;
+    const maxRows = Math.max(
+      FIXED_FRAME_ROWS + 1,
+      Math.floor(terminalRows * MAX_HEIGHT_RATIO),
+    );
+    const contentWidth = Math.max(
+      1,
+      width - 2 - (PANEL_PADDING * 2),
+    );
+    const body = this.renderBody(contentWidth);
+    const visibleBodyRows = Math.max(1, maxRows - FIXED_FRAME_ROWS);
+    const overflow = Math.max(0, body.length - visibleBodyRows);
     this.scrollOffset = Math.min(this.scrollOffset, overflow);
     const start = overflow - this.scrollOffset;
-    return natural.slice(start, start + maxRows);
+    const visibleBody = body.slice(start, start + visibleBodyRows);
+    const framed = [
+      this.renderTopBorder(width),
+      ...visibleBody.map((line) => this.renderContentLine(line, width)),
+      this.renderDivider(width),
+      this.renderContentLine(this.theme.fg('dim', FOOTER), width),
+      this.renderBottomBorder(width),
+    ];
+    return framed.map((line) => this.renderSurface(line, width));
   }
 
   invalidate(): void {
@@ -145,33 +149,69 @@ class WhereNowPanel implements Component, WhereOverlayController {
     }
   }
 
-  private renderBanner(width: number): string {
-    const label = '/x-where-now';
+  private renderTopBorder(width: number): string {
+    const innerWidth = Math.max(0, width - 2);
     const suffix = this.focus ? ` — ${this.focus}` : '';
-    const raw = `${SIDE_PADDING}${label}${suffix}`;
-    const line = truncateToWidth(raw, width, '…', false);
-    const padded = line + ' '.repeat(Math.max(0, width - visibleWidth(line)));
-    return this.theme.bg(
-      'customMessageBg',
-      this.theme.fg('customMessageText', padded),
+    const title = truncateToWidth(
+      ` /x-where-now${suffix} `,
+      innerWidth,
+      '…',
+      false,
+    );
+    const remaining = Math.max(0, innerWidth - visibleWidth(title));
+    return this.theme.fg('borderAccent', '╭')
+      + this.theme.fg('customMessageText', this.theme.bold(title))
+      + this.theme.fg('borderAccent', `${'─'.repeat(remaining)}╮`);
+  }
+
+  private renderDivider(width: number): string {
+    return this.theme.fg(
+      'borderAccent',
+      `├${'─'.repeat(Math.max(0, width - 2))}┤`,
     );
   }
 
+  private renderBottomBorder(width: number): string {
+    return this.theme.fg(
+      'borderAccent',
+      `╰${'─'.repeat(Math.max(0, width - 2))}╯`,
+    );
+  }
+
+  private renderContentLine(content: string, width: number): string {
+    const innerWidth = Math.max(0, width - 2);
+    const padding = Math.min(
+      PANEL_PADDING,
+      Math.floor(innerWidth / 2),
+    );
+    const contentWidth = Math.max(0, innerWidth - (padding * 2));
+    const fitted = truncateToWidth(content, contentWidth, '…', false);
+    const rightFill = Math.max(0, contentWidth - visibleWidth(fitted));
+    return this.theme.fg('borderAccent', '│')
+      + ' '.repeat(padding)
+      + fitted
+      + ' '.repeat(rightFill + padding)
+      + this.theme.fg('borderAccent', '│');
+  }
+
+  private renderSurface(line: string, width: number): string {
+    const fitted = truncateToWidth(line, width, '', false);
+    const padded = fitted
+      + ' '.repeat(Math.max(0, width - visibleWidth(fitted)));
+    return this.theme.bg('customMessageBg', padded);
+  }
+
   private renderBody(width: number): string[] {
-    const bodyWidth = Math.max(1, width - BODY_PADDING.length);
     if (this.mode === 'answer' && this.answerRenderer) {
-      return this.answerRenderer
-        .render(bodyWidth)
-        .map((line) => BODY_PADDING + line);
+      return this.answerRenderer.render(width);
     }
 
     const text = this.mode === 'pending'
       ? this.theme.fg('warning', PENDING_TEXT)
       : this.theme.fg('error', this.error);
-    const lines = text.split('\n').flatMap((line) =>
-      wrapTextWithAnsi(line || ' ', bodyWidth)
+    return text.split('\n').flatMap((line) =>
+      wrapTextWithAnsi(line || ' ', width)
     );
-    return lines.map((line) => BODY_PADDING + line);
   }
 }
 

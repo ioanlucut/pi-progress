@@ -1,20 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { registerWhereNow } from './index.ts';
 
-const temporaryDirectories: string[] = [];
-
-async function createSkillFile(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'x-where-now-skill-'));
-  temporaryDirectories.push(directory);
-  const path = join(directory, 'SKILL.md');
-  await writeFile(path, 'Use a compact terminal diagram.');
-  return path;
-}
-
-function createHarness(skillPath: string) {
+function createHarness(skillPath = '/skills/show-me/SKILL.md') {
   const commands = new Map<string, { handler: Function }>();
   const pi = {
     exec: vi.fn().mockResolvedValue({ stdout: '', stderr: '', code: 1 }),
@@ -23,7 +10,7 @@ function createHarness(skillPath: string) {
     },
   };
   const runSideProcess = vi.fn().mockResolvedValue({
-    stdout: '```text\nPrevious\n  Done\n  ↓\nNow\n  Working\n  ↓\nNext\n  Verify\n```',
+    stdout: '```text\nGoal\n  Finish checkout.\n\nRemaining\n  1. Verify payment.\n```',
     stderr: '',
     code: 0,
   });
@@ -94,31 +81,22 @@ function createHarness(skillPath: string) {
   };
 }
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true })
-    ),
-  );
-});
-
 describe('/x-where-now', () => {
-  it('runs show-me in an isolated Pi child without adding session entries', async () => {
-    const skillPath = await createSkillFile();
+  it('runs show-me as an isolated remaining-work report without adding session entries', async () => {
     const {
       commands,
       ctx,
       rendered,
       requestRender,
       runSideProcess,
-    } = createHarness(skillPath);
+    } = createHarness();
 
     await commands.get('x-where-now')?.handler('payment flow', ctx);
 
     expect(runSideProcess).toHaveBeenCalledOnce();
     const request = runSideProcess.mock.calls[0][0];
-    expect(request.input).toMatch(/^\/skill:show-me /);
-    expect(request.input).toContain('Focus: payment flow');
+    expect(request.input).toMatch(/^\/skill:show-me Help me understand, at a high level/);
+    expect(request.input).toContain('Requested focus: payment flow');
     expect(request.input).toContain('ACTIVE; work may be incomplete');
     expect(request.args).toEqual(expect.arrayContaining([
       '--no-session',
@@ -126,7 +104,8 @@ describe('/x-where-now', () => {
       '--no-extensions',
       '--no-skills',
       '--skill',
-      skillPath,
+      '/skills/show-me/SKILL.md',
+      '--no-context-files',
     ]));
     expect(rendered[0].join('\n')).toContain(
       '/x-where-now — payment flow',
@@ -136,8 +115,7 @@ describe('/x-where-now', () => {
   });
 
   it('rejects non-terminal invocation before starting the side process', async () => {
-    const skillPath = await createSkillFile();
-    const { commands, ctx, runSideProcess } = createHarness(skillPath);
+    const { commands, ctx, runSideProcess } = createHarness();
     ctx.mode = 'rpc';
 
     await commands.get('x-where-now')?.handler('', ctx);
@@ -149,9 +127,8 @@ describe('/x-where-now', () => {
     expect(runSideProcess).not.toHaveBeenCalled();
   });
 
-  it('reports a missing show-me skill without opening an overlay', async () => {
-    const skillPath = await createSkillFile();
-    const { commands, ctx, runSideProcess } = createHarness(skillPath);
+  it('requires show-me before opening the report', async () => {
+    const { commands, ctx, runSideProcess } = createHarness();
     ctx.getSystemPromptOptions = () => ({ skills: [] });
 
     await commands.get('x-where-now')?.handler('', ctx);

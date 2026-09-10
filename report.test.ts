@@ -1,4 +1,10 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdtemp,
+  mkdir,
+  rm,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Api, Model } from '@earendil-works/pi-ai';
@@ -45,11 +51,11 @@ afterEach(async () => {
 });
 
 describe('x-where-now report context', () => {
-  it('invokes show-me and requests only a compact status diagram', () => {
+  it('gives show-me status evidence without prescribing its output format', () => {
     const request = buildReportRequest(
       {
         conversation: 'context',
-        evidence: { git: 'clean', plans: 'none' },
+        evidence: { git: 'clean', plans: 'none', pullRequest: 'none' },
         focus: '',
         mainAgentActive: false,
       },
@@ -57,12 +63,11 @@ describe('x-where-now report context', () => {
     );
 
     expect(request).toMatch(/^\/skill:show-me /);
-    expect(request).toContain('Previous');
-    expect(request).toContain('Now');
-    expect(request).toContain('Next');
-    expect(request).toContain('exactly one concise fenced `text` diagram');
-    expect(request).toContain('otherwise omit it');
-    expect(request).toContain('no prose outside it');
+    expect(request).toContain('where this coding work stands and what remains');
+    expect(request).toContain('Use your own judgment and the show-me skill');
+    expect(request).not.toContain('Return Markdown in this order');
+    expect(request).not.toContain('## Total plan status');
+    expect(request).not.toContain('### Missing');
   });
 
   it('retains the conversation beginning and latest progress when context is trimmed', () => {
@@ -71,14 +76,14 @@ describe('x-where-now report context', () => {
     const request = buildReportRequest(
       {
         conversation,
-        evidence: { git: 'clean', plans: 'none' },
+        evidence: { git: 'clean', plans: 'none', pullRequest: 'none' },
         focus: 'checkout flow',
         mainAgentActive: true,
       },
       createModel(),
     );
 
-    expect(request).toContain('Focus: checkout flow');
+    expect(request).toContain('Requested focus: checkout flow');
     expect(request).toContain('ACTIVE; work may be incomplete');
     expect(request).toContain('BEGIN-');
     expect(request).toContain('-LATEST');
@@ -92,7 +97,7 @@ describe('x-where-now report context', () => {
       buildReportRequest(
         {
           conversation: 'context',
-          evidence: { git: 'clean', plans: 'none' },
+          evidence: { git: 'clean', plans: 'none', pullRequest: 'none' },
           focus: '',
           mainAgentActive: false,
         },
@@ -101,15 +106,35 @@ describe('x-where-now report context', () => {
     ).toThrow('no safe input budget');
   });
 
-  it('collects read-only Git state and planning documents', async () => {
+  it('collects Git, pull-request, and current plan evidence in plan-first order', async () => {
     const cwd = await createTemporaryDirectory();
     const planDirectory = join(cwd, 'docs', 'feature');
     await mkdir(planDirectory, { recursive: true });
+    const currentPlanPath = join(planDirectory, 'task_plan.md');
     await writeFile(
-      join(planDirectory, 'task_plan.md'),
+      currentPlanPath,
       '# Plan\n- [x] Previous\n- [ ] Next\n',
     );
-    const run = vi.fn(async (_command: string, args: string[]) => {
+    const progressPath = join(planDirectory, 'progress.md');
+    await writeFile(progressPath, '# Progress\nVerification evidence\n');
+    const findingsPath = join(planDirectory, 'findings.md');
+    await writeFile(findingsPath, '# Findings\nCurrent conclusions\n');
+    const stalePlanDirectory = join(cwd, 'docs', 'stale-feature');
+    await mkdir(stalePlanDirectory, { recursive: true });
+    const stalePlanPath = join(stalePlanDirectory, 'task_plan.md');
+    await writeFile(stalePlanPath, '# Old plan\n- [ ] Unrelated work\n');
+    await utimes(stalePlanPath, new Date(0), new Date(0));
+    await utimes(currentPlanPath, new Date(), new Date());
+    const newerTime = new Date(Date.now() + 10_000);
+    await utimes(progressPath, newerTime, newerTime);
+    const run = vi.fn(async (command: string, args: string[]) => {
+      if (command === 'gh') {
+        return {
+          stdout: '{"number":278,"state":"OPEN"}',
+          stderr: '',
+          code: 0,
+        };
+      }
       const operation = args[2];
       if (operation === 'rev-parse') {
         return { stdout: cwd, stderr: '', code: 0 };
@@ -129,7 +154,20 @@ describe('x-where-now report context', () => {
     expect(evidence.git).toContain('abc123 current work');
     expect(evidence.plans).toContain('docs/feature/task_plan.md');
     expect(evidence.plans).toContain('- [ ] Next');
-    expect(run.mock.calls.every(([command]) => command === 'git')).toBe(true);
+    expect(evidence.plans).toContain('Verification evidence');
+    expect(evidence.plans).toContain('Current conclusions');
+    expect(evidence.plans.indexOf('task_plan.md')).toBeLessThan(
+      evidence.plans.indexOf('progress.md'),
+    );
+    expect(evidence.plans.indexOf('progress.md')).toBeLessThan(
+      evidence.plans.indexOf('findings.md'),
+    );
+    expect(evidence.plans).not.toContain('Unrelated work');
+    expect(evidence.pullRequest).toContain('"number":278');
+    expect(run).toHaveBeenCalledWith(
+      'gh',
+      expect.arrayContaining(['pr', 'view', '--json']),
+    );
   });
 
   it('serializes the compaction-aware session context', () => {
@@ -158,7 +196,7 @@ describe('x-where-now report generation', () => {
   it('runs an ephemeral Pi child with the exact show-me skill and no tools', async () => {
     const cwd = await createTemporaryDirectory();
     const runSideProcess = vi.fn().mockResolvedValue({
-      stdout: 'Preamble noise.\n```text\nPrevious\n  Done\n  ↓\nNow\n  Working\n  ↓\nNext\n  Verify\n```\nClosing noise.\n',
+      stdout: '```text\nPAY-1477\n├── Fix complete\n└── Merge and deploy remain\n```\n',
       stderr: '',
       code: 0,
     });
@@ -170,6 +208,7 @@ describe('x-where-now report generation', () => {
       model: createModel({ contextWindow: 100_000 }),
       thinkingLevel: 'high',
     };
+    const signal = new AbortController().signal;
 
     const result = await generateWhereReport(
       pi as never,
@@ -178,14 +217,19 @@ describe('x-where-now report generation', () => {
       '/actual/show-me/SKILL.md',
       '[User]: Build it',
       false,
-      new AbortController().signal,
+      signal,
       runSideProcess,
     );
 
     expect(result).toEqual({
       kind: 'success',
-      report: '```text\nPrevious\n  Done\n  ↓\nNow\n  Working\n  ↓\nNext\n  Verify\n```',
+      report: '```text\nPAY-1477\n├── Fix complete\n└── Merge and deploy remain\n```',
     });
+    expect(pi.exec).toHaveBeenCalledWith(
+      'gh',
+      expect.arrayContaining(['pr', 'view', '--json']),
+      { cwd, signal, timeout: 10_000 },
+    );
     expect(runSideProcess).toHaveBeenCalledOnce();
     const request = runSideProcess.mock.calls[0][0];
     expect(request.input).toMatch(/^\/skill:show-me /);

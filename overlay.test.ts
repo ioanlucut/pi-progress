@@ -34,6 +34,7 @@ function createHarness() {
     ctx,
     getPanel: () => panel,
     requestRender,
+    theme,
   };
 }
 
@@ -49,15 +50,39 @@ describe('x-where-now terminal overlay', () => {
     const controller = await overlay.controllerReady;
 
     controller.setAnswer(
-      '## Previous\nDone\n\n```text\nDone -> Working -> Verify\n```\n\n## Now\nWorking\n\n## Next\nVerify',
+      '```text\nPAY-1477\n├── Geometry fixed\n└── Merge and deploy remain\n```\n\nThe implementation is ready; delivery is not.',
     );
     const rendered = getPanel()?.render(80).join('\n') ?? '';
 
     expect(rendered).toContain('/x-where-now — checkout flow');
-    expect(rendered).not.toContain('## Now');
     expect(rendered).not.toContain('```');
-    expect(rendered).toContain('Done -> Working -> Verify');
+    expect(rendered).toContain('PAY-1477');
+    expect(rendered).toContain('Geometry fixed');
+    expect(rendered).toContain('Merge and deploy remain');
+    expect(rendered).toContain('delivery is not.');
     expect(requestRender).toHaveBeenCalled();
+  });
+
+  it('renders every row as an opaque, fully bordered panel', async () => {
+    const { ctx, getPanel, theme } = createHarness();
+    const overlay = showWhereOverlay(
+      ctx as never,
+      '',
+      new AbortController(),
+    );
+    const controller = await overlay.controllerReady;
+    controller.setAnswer('Status\n\nMore status');
+
+    const rendered = getPanel()?.render(80) ?? [];
+
+    expect(theme.bg).toHaveBeenCalledTimes(rendered.length);
+    expect(rendered[0]?.trimStart()).toMatch(/^╭.*╮$/);
+    expect(rendered.at(-1)?.trimStart()).toMatch(/^╰.*╯$/);
+    expect(
+      rendered.slice(1, -1).every((line) =>
+        /^[│├].*[│┤]$/.test(line.trimStart())
+      ),
+    ).toBe(true);
   });
 
   it('dismisses and aborts only the side report on Escape', () => {
