@@ -7,6 +7,8 @@ import type {
   MarkdownTheme,
   OverlayOptions,
   TUI,
+  TuiMouseEvent,
+  TuiMouseEventResult,
 } from '@earendil-works/pi-tui';
 import {
   Key,
@@ -68,6 +70,7 @@ class WhereNowPanel implements Component, WhereOverlayController {
   private error = '';
   private mode: OverlayMode = 'pending';
   private scrollOffset = 0;
+  private maxScrollOffset = 0;
 
   constructor(
     private readonly focus: string,
@@ -80,6 +83,7 @@ class WhereNowPanel implements Component, WhereOverlayController {
   setAnswer(text: string): void {
     this.mode = 'answer';
     this.answer = text;
+    this.scrollOffset = 0;
     this.answerRenderer = new Markdown(
       text,
       0,
@@ -92,6 +96,7 @@ class WhereNowPanel implements Component, WhereOverlayController {
   setError(message: string): void {
     this.mode = 'error';
     this.error = message;
+    this.scrollOffset = 0;
     this.tui.requestRender();
   }
 
@@ -102,14 +107,18 @@ class WhereNowPanel implements Component, WhereOverlayController {
       return;
     }
     if (matchesKey(data, Key.up)) {
-      this.scrollOffset += 1;
-      this.tui.requestRender();
+      this.scrollBy(-1);
       return;
     }
     if (matchesKey(data, Key.down)) {
-      this.scrollOffset = Math.max(0, this.scrollOffset - 1);
-      this.tui.requestRender();
+      this.scrollBy(1);
     }
+  }
+
+  handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    if (event.type !== 'wheel') return undefined;
+    const changed = this.scrollBy(event.wheelDelta ?? 0);
+    return { handled: true, render: changed };
   }
 
   render(width: number): string[] {
@@ -125,8 +134,9 @@ class WhereNowPanel implements Component, WhereOverlayController {
     const body = this.renderBody(contentWidth);
     const visibleBodyRows = Math.max(1, maxRows - FIXED_FRAME_ROWS);
     const overflow = Math.max(0, body.length - visibleBodyRows);
+    this.maxScrollOffset = overflow;
     this.scrollOffset = Math.min(this.scrollOffset, overflow);
-    const start = overflow - this.scrollOffset;
+    const start = this.scrollOffset;
     const visibleBody = body.slice(start, start + visibleBodyRows);
     const framed = [
       this.renderTopBorder(width),
@@ -147,6 +157,17 @@ class WhereNowPanel implements Component, WhereOverlayController {
         createMarkdownTheme(this.theme),
       );
     }
+  }
+
+  private scrollBy(delta: number): boolean {
+    const nextOffset = Math.max(
+      0,
+      Math.min(this.maxScrollOffset, this.scrollOffset + delta),
+    );
+    if (nextOffset === this.scrollOffset) return false;
+    this.scrollOffset = nextOffset;
+    this.tui.requestRender();
+    return true;
   }
 
   private renderTopBorder(width: number): string {

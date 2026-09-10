@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { showWhereOverlay } from './overlay.ts';
 
-function createHarness() {
+function createHarness(terminalRows = 40) {
   let panel: {
     handleInput(data: string): void;
+    handleMouse?(event: unknown): { handled?: boolean } | undefined;
     render(width: number): string[];
   } | undefined;
   const close = vi.fn();
@@ -20,7 +21,7 @@ function createHarness() {
     ui: {
       custom: vi.fn((factory) => {
         panel = factory(
-          { terminal: { rows: 40 }, requestRender },
+          { terminal: { rows: terminalRows }, requestRender },
           theme,
           {},
           close,
@@ -83,6 +84,42 @@ describe('x-where-now terminal overlay', () => {
         /^[│├].*[│┤]$/.test(line.trimStart())
       ),
     ).toBe(true);
+  });
+
+  it('starts at the top and handles fullscreen mouse-wheel scrolling', async () => {
+    const { ctx, getPanel, requestRender } = createHarness(10);
+    const overlay = showWhereOverlay(
+      ctx as never,
+      '',
+      new AbortController(),
+    );
+    const controller = await overlay.controllerReady;
+    controller.setAnswer(
+      Array.from(
+        { length: 20 },
+        (_, index) => `Line ${String(index + 1).padStart(2, '0')}`,
+      ).join('\n\n'),
+    );
+    const panel = getPanel();
+
+    expect(panel?.render(80).join('\n')).toContain('Line 01');
+
+    const scrollDown = panel?.handleMouse?.({
+      type: 'wheel',
+      wheelDelta: 10,
+    });
+
+    expect(scrollDown).toEqual({ handled: true, render: true });
+    expect(panel?.render(80).join('\n')).not.toContain('Line 01');
+
+    const scrollUp = panel?.handleMouse?.({
+      type: 'wheel',
+      wheelDelta: -10,
+    });
+
+    expect(scrollUp).toEqual({ handled: true, render: true });
+    expect(panel?.render(80).join('\n')).toContain('Line 01');
+    expect(requestRender).toHaveBeenCalled();
   });
 
   it('dismisses and aborts only the side report on Escape', () => {

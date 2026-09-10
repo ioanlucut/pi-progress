@@ -13,7 +13,7 @@ Global Pi extension that asks the required `show-me` skill for an ephemeral, hig
 
 The extension supplies status evidence, not a presentation template. It asks `show-me` to explain where the work stands and what remains, then renders the skill's complete response unchanged. The skill chooses whether a diagram, tree, prose, Markdown sections, or another supported visual best explains the current state.
 
-The result appears in an opaque, bordered panel anchored at the right-center of the terminal. Every row is background-painted so concurrent main-thread output cannot show through it. The title, scroll hint, and border stay fixed while only the skill response scrolls.
+The result appears in an opaque, bordered panel anchored at the right-center of the terminal. Every row is background-painted so concurrent main-thread output cannot show through it. Reports open at the top. Up/Down scroll only the skill response; in Pi's fullscreen TUI mode, the mouse wheel does the same while the pointer is over the panel. The title, scroll hint, and border remain fixed.
 
 The latest user request and active conversation define scope. The plan supplies the work breakdown, while progress, findings, Git, and pull-request checks provide completion evidence. Newer explicit user decisions override stale plan text, unrelated dirty files do not become invented work, and material unresolved workstreams stay visible above implementation minutiae.
 
