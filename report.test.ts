@@ -1,11 +1,11 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai';
+import type { Api, Model } from '@earendil-works/pi-ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildReportRequest,
-  buildWhereSystemPrompt,
+  buildSideProcessArguments,
   collectProjectEvidence,
   generateWhereReport,
   snapshotConversation,
@@ -36,26 +36,6 @@ function createModel(
   } as Model<Api>;
 }
 
-function assistantResponse(text: string): AssistantMessage {
-  return {
-    role: 'assistant',
-    content: [{ type: 'text', text }],
-    api: 'openai-responses',
-    provider: 'test',
-    model: 'gpt-test',
-    usage: {
-      input: 1,
-      output: 1,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 2,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    },
-    stopReason: 'stop',
-    timestamp: Date.now(),
-  };
-}
-
 afterEach(async () => {
   await Promise.all(
     temporaryDirectories.splice(0).map((directory) =>
@@ -64,16 +44,25 @@ afterEach(async () => {
   );
 });
 
-describe('where report context', () => {
-  it('applies show-me with the required previous, now, and next structure', () => {
-    const prompt = buildWhereSystemPrompt('SHOW-ME-INSTRUCTIONS');
+describe('x-where-now report context', () => {
+  it('invokes show-me and requests only a compact status diagram', () => {
+    const request = buildReportRequest(
+      {
+        conversation: 'context',
+        evidence: { git: 'clean', plans: 'none' },
+        focus: '',
+        mainAgentActive: false,
+      },
+      createModel({ contextWindow: 100_000 }),
+    );
 
-    expect(prompt).toContain('SHOW-ME-INSTRUCTIONS');
-    expect(prompt).toContain('## Previous');
-    expect(prompt).toContain('## Now');
-    expect(prompt).toContain('## Next');
-    expect(prompt).toContain('terminal-readable text diagram');
-    expect(prompt).toContain('Never claim completion without evidence');
+    expect(request).toMatch(/^\/skill:show-me /);
+    expect(request).toContain('Previous');
+    expect(request).toContain('Now');
+    expect(request).toContain('Next');
+    expect(request).toContain('exactly one concise fenced `text` diagram');
+    expect(request).toContain('otherwise omit it');
+    expect(request).toContain('no prose outside it');
   });
 
   it('retains the conversation beginning and latest progress when context is trimmed', () => {
@@ -87,22 +76,15 @@ describe('where report context', () => {
         mainAgentActive: true,
       },
       createModel(),
-      'system',
     );
-    const text = typeof request.content === 'string'
-      ? request.content
-      : request.content
-        .filter((part): part is { type: 'text'; text: string } =>
-          part.type === 'text'
-        )
-        .map((part) => part.text)
-        .join('\n');
 
-    expect(text).toContain('Focus: checkout flow');
-    expect(text).toContain('ACTIVE; work may be incomplete');
-    expect(text).toContain('BEGIN-');
-    expect(text).toContain('-LATEST');
-    expect(text).toContain('conversation context trimmed by /where');
+    expect(request).toContain('Focus: checkout flow');
+    expect(request).toContain('ACTIVE; work may be incomplete');
+    expect(request).toContain('BEGIN-');
+    expect(request).toContain('-LATEST');
+    expect(request).toContain(
+      'conversation context trimmed by /x-where-now',
+    );
   });
 
   it('rejects models without enough safe input capacity', () => {
@@ -115,7 +97,6 @@ describe('where report context', () => {
           mainAgentActive: false,
         },
         createModel({ contextWindow: 16_000, maxTokens: 8_000 }),
-        'system',
       )
     ).toThrow('no safe input budget');
   });
@@ -173,43 +154,56 @@ describe('where report context', () => {
   });
 });
 
-describe('where report generation', () => {
-  it('uses the active model without tools and returns its terminal report', async () => {
+describe('x-where-now report generation', () => {
+  it('runs an ephemeral Pi child with the exact show-me skill and no tools', async () => {
     const cwd = await createTemporaryDirectory();
-    const complete = vi.fn().mockResolvedValue(
-      assistantResponse('## Previous\nDone\n\n## Now\nWorking\n\n## Next\nVerify'),
-    );
+    const runSideProcess = vi.fn().mockResolvedValue({
+      stdout: 'Preamble noise.\n```text\nPrevious\n  Done\n  ↓\nNow\n  Working\n  ↓\nNext\n  Verify\n```\nClosing noise.\n',
+      stderr: '',
+      code: 0,
+    });
     const pi = {
       exec: vi.fn().mockResolvedValue({ stdout: '', stderr: '', code: 1 }),
     };
     const ctx = {
       cwd,
       model: createModel({ contextWindow: 100_000 }),
-      modelRegistry: { complete },
+      thinkingLevel: 'high',
     };
 
     const result = await generateWhereReport(
       pi as never,
       ctx as never,
       '',
-      'show-me body',
+      '/actual/show-me/SKILL.md',
       '[User]: Build it',
       false,
       new AbortController().signal,
+      runSideProcess,
     );
 
     expect(result).toEqual({
       kind: 'success',
-      report: '## Previous\nDone\n\n## Now\nWorking\n\n## Next\nVerify',
+      report: '```text\nPrevious\n  Done\n  ↓\nNow\n  Working\n  ↓\nNext\n  Verify\n```',
     });
-    expect(complete).toHaveBeenCalledOnce();
-    const [model, context, options] = complete.mock.calls[0];
-    expect(model).toBe(ctx.model);
-    expect(context.tools).toEqual([]);
-    expect(context.systemPrompt).toContain('show-me body');
-    expect(context.messages[0].content[0].text).toContain(
-      'Main agent state at invocation: IDLE',
+    expect(runSideProcess).toHaveBeenCalledOnce();
+    const request = runSideProcess.mock.calls[0][0];
+    expect(request.input).toMatch(/^\/skill:show-me /);
+    expect(request.input).toContain('Main agent state at invocation: IDLE');
+    expect(request.args).toEqual(
+      buildSideProcessArguments(
+        ctx.model,
+        'high',
+        '/actual/show-me/SKILL.md',
+      ),
     );
-    expect(options).toMatchObject({ cacheRetention: 'none' });
+    expect(request.args).toEqual(expect.arrayContaining([
+      '--no-session',
+      '--no-tools',
+      '--no-extensions',
+      '--no-skills',
+      '--skill',
+      '/actual/show-me/SKILL.md',
+    ]));
   });
 });

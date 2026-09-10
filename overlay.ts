@@ -2,9 +2,15 @@ import type {
   ExtensionCommandContext,
   Theme,
 } from '@earendil-works/pi-coding-agent';
-import type { Component, OverlayOptions, TUI } from '@earendil-works/pi-tui';
+import type {
+  Component,
+  MarkdownTheme,
+  OverlayOptions,
+  TUI,
+} from '@earendil-works/pi-tui';
 import {
   Key,
+  Markdown,
   matchesKey,
   truncateToWidth,
   visibleWidth,
@@ -26,6 +32,25 @@ const OVERLAY_OPTIONS: OverlayOptions = {
 
 type OverlayMode = 'answer' | 'error' | 'pending';
 
+function createMarkdownTheme(theme: Theme): MarkdownTheme {
+  return {
+    heading: (text) => theme.fg('mdHeading', text),
+    link: (text) => theme.fg('mdLink', text),
+    linkUrl: (text) => theme.fg('mdLinkUrl', text),
+    code: (text) => theme.fg('mdCode', text),
+    codeBlock: (text) => theme.fg('mdCodeBlock', text),
+    codeBlockBorder: () => '',
+    quote: (text) => theme.fg('mdQuote', text),
+    quoteBorder: (text) => theme.fg('mdQuoteBorder', text),
+    hr: (text) => theme.fg('mdHr', text),
+    listBullet: (text) => theme.fg('mdListBullet', text),
+    bold: (text) => theme.bold(text),
+    italic: (text) => theme.italic(text),
+    strikethrough: (text) => theme.strikethrough(text),
+    underline: (text) => theme.underline(text),
+  };
+}
+
 export type WhereOverlayController = {
   setAnswer(text: string): void;
   setError(message: string): void;
@@ -38,6 +63,7 @@ export type WhereOverlay = {
 
 class WhereNowPanel implements Component, WhereOverlayController {
   private answer = '';
+  private answerRenderer: Markdown | undefined;
   private error = '';
   private mode: OverlayMode = 'pending';
   private scrollOffset = 0;
@@ -53,6 +79,12 @@ class WhereNowPanel implements Component, WhereOverlayController {
   setAnswer(text: string): void {
     this.mode = 'answer';
     this.answer = text;
+    this.answerRenderer = new Markdown(
+      text,
+      0,
+      0,
+      createMarkdownTheme(this.theme),
+    );
     this.tui.requestRender();
   }
 
@@ -103,11 +135,18 @@ class WhereNowPanel implements Component, WhereOverlayController {
   }
 
   invalidate(): void {
-    // Rendering derives all styled output from the current theme on each pass.
+    if (this.answerRenderer) {
+      this.answerRenderer = new Markdown(
+        this.answer,
+        0,
+        0,
+        createMarkdownTheme(this.theme),
+      );
+    }
   }
 
   private renderBanner(width: number): string {
-    const label = '/where';
+    const label = '/x-where-now';
     const suffix = this.focus ? ` — ${this.focus}` : '';
     const raw = `${SIDE_PADDING}${label}${suffix}`;
     const line = truncateToWidth(raw, width, '…', false);
@@ -120,11 +159,15 @@ class WhereNowPanel implements Component, WhereOverlayController {
 
   private renderBody(width: number): string[] {
     const bodyWidth = Math.max(1, width - BODY_PADDING.length);
+    if (this.mode === 'answer' && this.answerRenderer) {
+      return this.answerRenderer
+        .render(bodyWidth)
+        .map((line) => BODY_PADDING + line);
+    }
+
     const text = this.mode === 'pending'
       ? this.theme.fg('warning', PENDING_TEXT)
-      : this.mode === 'error'
-      ? this.theme.fg('error', this.error)
-      : this.answer;
+      : this.theme.fg('error', this.error);
     const lines = text.split('\n').flatMap((line) =>
       wrapTextWithAnsi(line || ' ', bodyWidth)
     );

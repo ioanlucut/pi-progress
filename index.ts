@@ -1,48 +1,61 @@
-import { readFile } from 'node:fs/promises';
 import type {
   ExtensionAPI,
   ExtensionCommandContext,
 } from '@earendil-works/pi-coding-agent';
 import { showWhereOverlay } from './overlay.js';
-import { generateWhereReport, snapshotConversation } from './report.js';
+import {
+  generateWhereReport,
+  runPiSideProcess,
+  snapshotConversation,
+  type RunSideProcess,
+} from './report.js';
 
-const COMMAND_NAME = 'where';
+const COMMAND_NAME = 'x-where-now';
 const SHOW_ME_SKILL_NAME = 'show-me';
 
-async function loadShowMeSkill(
-  ctx: ExtensionCommandContext,
-): Promise<string> {
+function showMeSkillPath(ctx: ExtensionCommandContext): string {
   const skill = ctx.getSystemPromptOptions().skills?.find(
     (candidate) => candidate.name === SHOW_ME_SKILL_NAME,
   );
   if (!skill) {
     throw new Error(
-      '/where requires the show-me skill to be available in this session.',
+      '/x-where-now requires the show-me skill to be available in this session.',
     );
   }
-  return readFile(skill.filePath, 'utf8');
+  return skill.filePath;
 }
 
-export function registerWhereNow(pi: ExtensionAPI): void {
+type WhereNowDependencies = {
+  runSideProcess?: RunSideProcess;
+};
+
+export function registerWhereNow(
+  pi: ExtensionAPI,
+  dependencies: WhereNowDependencies = {},
+): void {
+  const runSideProcess = dependencies.runSideProcess ?? runPiSideProcess;
   pi.registerCommand(COMMAND_NAME, {
     description:
       'Show previous, current, and next implementation status in an ephemeral terminal panel',
     handler: async (args, ctx) => {
       if (ctx.mode !== 'tui') {
-        ctx.ui.notify('/where requires interactive terminal mode.', 'error');
+        ctx.ui.notify(
+          '/x-where-now requires interactive terminal mode.',
+          'error',
+        );
         return;
       }
       if (!ctx.model) {
-        ctx.ui.notify('/where requires an active model.', 'error');
+        ctx.ui.notify('/x-where-now requires an active model.', 'error');
         return;
       }
 
       const focus = args.trim();
       const mainAgentActive = !ctx.isIdle();
       const conversation = snapshotConversation(ctx);
-      let showMeSkill: string;
+      let skillPath: string;
       try {
-        showMeSkill = await loadShowMeSkill(ctx);
+        skillPath = showMeSkillPath(ctx);
       } catch (error) {
         ctx.ui.notify(
           error instanceof Error ? error.message : String(error),
@@ -60,10 +73,11 @@ export function registerWhereNow(pi: ExtensionAPI): void {
           pi,
           ctx,
           focus,
-          showMeSkill,
+          skillPath,
           conversation,
           mainAgentActive,
           abortController.signal,
+          runSideProcess,
         );
         if (result.kind === 'success') controller.setAnswer(result.report);
       } catch (error) {

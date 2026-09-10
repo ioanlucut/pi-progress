@@ -10,7 +10,11 @@ function createHarness() {
   const requestRender = vi.fn();
   const theme = {
     bg: vi.fn((_color: string, text: string) => text),
+    bold: vi.fn((text: string) => text),
     fg: vi.fn((_color: string, text: string) => text),
+    italic: vi.fn((text: string) => text),
+    strikethrough: vi.fn((text: string) => text),
+    underline: vi.fn((text: string) => text),
   };
   const ctx = {
     ui: {
@@ -33,7 +37,7 @@ function createHarness() {
   };
 }
 
-describe('where terminal overlay', () => {
+describe('x-where-now terminal overlay', () => {
   it('updates the ephemeral panel with the generated report', async () => {
     const { ctx, getPanel, requestRender } = createHarness();
     const abortController = new AbortController();
@@ -49,8 +53,9 @@ describe('where terminal overlay', () => {
     );
     const rendered = getPanel()?.render(80).join('\n') ?? '';
 
-    expect(rendered).toContain('/where — checkout flow');
-    expect(rendered).toContain('## Now');
+    expect(rendered).toContain('/x-where-now — checkout flow');
+    expect(rendered).not.toContain('## Now');
+    expect(rendered).not.toContain('```');
     expect(rendered).toContain('Done -> Working -> Verify');
     expect(requestRender).toHaveBeenCalled();
   });
