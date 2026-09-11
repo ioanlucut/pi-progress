@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { showWhereOverlay } from './overlay.ts';
+import { showWhereAreYouOverlay } from './overlay.ts';
 
 function createHarness(terminalRows = 40) {
   const renderMarkdown = vi.fn(async (markdown: string) =>
@@ -44,7 +44,7 @@ function createHarness(terminalRows = 40) {
   };
 }
 
-describe('x-where-now terminal overlay', () => {
+describe('x-where-are-you terminal overlay', () => {
   it('updates the ephemeral panel with the generated report', async () => {
     const {
       ctx,
@@ -53,7 +53,7 @@ describe('x-where-now terminal overlay', () => {
       requestRender,
     } = createHarness();
     const abortController = new AbortController();
-    const overlay = showWhereOverlay(
+    const overlay = showWhereAreYouOverlay(
       ctx as never,
       'checkout flow',
       abortController,
@@ -72,7 +72,7 @@ describe('x-where-now terminal overlay', () => {
       'light',
       abortController.signal,
     );
-    expect(rendered).toContain('/x-where-now — checkout flow');
+    expect(rendered).toContain('/x-where-are-you — checkout flow');
     expect(rendered).not.toContain('```');
     expect(rendered).toContain('PAY-1477');
     expect(rendered).toContain('Geometry fixed');
@@ -84,7 +84,7 @@ describe('x-where-now terminal overlay', () => {
 
   it('renders every row as an opaque, fully bordered panel', async () => {
     const { ctx, getPanel, renderMarkdown, theme } = createHarness();
-    const overlay = showWhereOverlay(
+    const overlay = showWhereAreYouOverlay(
       ctx as never,
       '',
       new AbortController(),
@@ -112,7 +112,7 @@ describe('x-where-now terminal overlay', () => {
       renderMarkdown,
       requestRender,
     } = createHarness(10);
-    const overlay = showWhereOverlay(
+    const overlay = showWhereAreYouOverlay(
       ctx as never,
       '',
       new AbortController(),
@@ -150,7 +150,12 @@ describe('x-where-now terminal overlay', () => {
   it('dismisses and aborts only the side report on Escape', () => {
     const { close, ctx, getPanel, renderMarkdown } = createHarness();
     const abortController = new AbortController();
-    showWhereOverlay(ctx as never, '', abortController, renderMarkdown);
+    showWhereAreYouOverlay(
+      ctx as never,
+      '',
+      abortController,
+      renderMarkdown,
+    );
 
     getPanel()?.handleInput('\u001b');
 

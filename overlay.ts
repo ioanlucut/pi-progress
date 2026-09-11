@@ -45,17 +45,17 @@ function glowStyle(theme: Theme): GlowStyle {
   return theme.name === 'light' ? 'light' : 'dark';
 }
 
-export type WhereOverlayController = {
+export type WhereAreYouOverlayController = {
   setAnswer(text: string): Promise<void>;
   setError(message: string): void;
 };
 
-export type WhereOverlay = {
+export type WhereAreYouOverlay = {
   closed: Promise<void>;
-  controllerReady: Promise<WhereOverlayController>;
+  controllerReady: Promise<WhereAreYouOverlayController>;
 };
 
-class WhereNowPanel implements Component, WhereOverlayController {
+class WhereAreYouPanel implements Component, WhereAreYouOverlayController {
   private readonly backgroundAnsi: string;
   private answerLines: string[] = [];
   private contentWidth = 80;
@@ -167,7 +167,7 @@ class WhereNowPanel implements Component, WhereOverlayController {
     const innerWidth = Math.max(0, width - 2);
     const suffix = this.focus ? ` — ${this.focus}` : '';
     const title = truncateToWidth(
-      ` /x-where-now${suffix} `,
+      ` /x-where-are-you${suffix} `,
       innerWidth,
       '…',
       false,
@@ -230,19 +230,19 @@ class WhereNowPanel implements Component, WhereOverlayController {
   }
 }
 
-export function showWhereOverlay(
+export function showWhereAreYouOverlay(
   ctx: ExtensionCommandContext,
   focus: string,
   abortController: AbortController,
   renderMarkdown: RenderMarkdown = renderMarkdownWithGlow,
-): WhereOverlay {
-  let ready!: (controller: WhereOverlayController) => void;
-  const controllerReady = new Promise<WhereOverlayController>((resolve) => {
+): WhereAreYouOverlay {
+  let ready!: (controller: WhereAreYouOverlayController) => void;
+  const controllerReady = new Promise<WhereAreYouOverlayController>((resolve) => {
     ready = resolve;
   });
   const closed = ctx.ui.custom<void>(
     (tui, theme, _keybindings, done) => {
-      const panel = new WhereNowPanel(
+      const panel = new WhereAreYouPanel(
         focus,
         theme,
         tui,

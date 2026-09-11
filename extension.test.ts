@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { registerWhereNow } from './index.ts';
+import { registerWhereAreYou } from './index.ts';
 
 function createHarness(skillPath = '/skills/show-me/SKILL.md') {
   const commands = new Map<string, { handler: Function }>();
@@ -21,7 +21,7 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md') {
     'Remaining',
     '  1. Verify payment.',
   ]);
-  registerWhereNow(pi as never, { renderMarkdown, runSideProcess });
+  registerWhereAreYou(pi as never, { renderMarkdown, runSideProcess });
 
   const rendered: string[][] = [];
   const requestRender = vi.fn();
@@ -89,7 +89,7 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md') {
   };
 }
 
-describe('/x-where-now', () => {
+describe('/x-where-are-you', () => {
   it('runs show-me as an isolated remaining-work report without adding session entries', async () => {
     const {
       commands,
@@ -100,7 +100,7 @@ describe('/x-where-now', () => {
       runSideProcess,
     } = createHarness();
 
-    await commands.get('x-where-now')?.handler('payment flow', ctx);
+    await commands.get('x-where-are-you')?.handler('payment flow', ctx);
 
     expect(runSideProcess).toHaveBeenCalledOnce();
     expect(renderMarkdown).toHaveBeenCalledOnce();
@@ -118,7 +118,7 @@ describe('/x-where-now', () => {
       '--no-context-files',
     ]));
     expect(rendered[0].join('\n')).toContain(
-      '/x-where-now — payment flow',
+      '/x-where-are-you — payment flow',
     );
     expect(requestRender).toHaveBeenCalled();
     expect(ctx.sessionManager).not.toHaveProperty('appendMessage');
@@ -128,10 +128,10 @@ describe('/x-where-now', () => {
     const { commands, ctx, runSideProcess } = createHarness();
     ctx.mode = 'rpc';
 
-    await commands.get('x-where-now')?.handler('', ctx);
+    await commands.get('x-where-are-you')?.handler('', ctx);
 
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      '/x-where-now requires interactive terminal mode.',
+      '/x-where-are-you requires interactive terminal mode.',
       'error',
     );
     expect(runSideProcess).not.toHaveBeenCalled();
@@ -141,10 +141,10 @@ describe('/x-where-now', () => {
     const { commands, ctx, runSideProcess } = createHarness();
     ctx.getSystemPromptOptions = () => ({ skills: [] });
 
-    await commands.get('x-where-now')?.handler('', ctx);
+    await commands.get('x-where-are-you')?.handler('', ctx);
 
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      '/x-where-now requires the show-me skill to be available in this session.',
+      '/x-where-are-you requires the show-me skill to be available in this session.',
       'error',
     );
     expect(ctx.ui.custom).not.toHaveBeenCalled();

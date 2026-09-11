@@ -3,7 +3,7 @@ import type {
   ExtensionCommandContext,
 } from '@earendil-works/pi-coding-agent';
 import type { RenderMarkdown } from './glow.js';
-import { showWhereOverlay } from './overlay.js';
+import { showWhereAreYouOverlay } from './overlay.js';
 import {
   generateWhereReport,
   runPiSideProcess,
@@ -11,7 +11,7 @@ import {
   type RunSideProcess,
 } from './report.js';
 
-const COMMAND_NAME = 'x-where-now';
+const COMMAND_NAME = 'x-where-are-you';
 const SHOW_ME_SKILL_NAME = 'show-me';
 
 function showMeSkillPath(ctx: ExtensionCommandContext): string {
@@ -20,20 +20,20 @@ function showMeSkillPath(ctx: ExtensionCommandContext): string {
   );
   if (!skill) {
     throw new Error(
-      '/x-where-now requires the show-me skill to be available in this session.',
+      '/x-where-are-you requires the show-me skill to be available in this session.',
     );
   }
   return skill.filePath;
 }
 
-type WhereNowDependencies = {
+type WhereAreYouDependencies = {
   renderMarkdown?: RenderMarkdown;
   runSideProcess?: RunSideProcess;
 };
 
-export function registerWhereNow(
+export function registerWhereAreYou(
   pi: ExtensionAPI,
-  dependencies: WhereNowDependencies = {},
+  dependencies: WhereAreYouDependencies = {},
 ): void {
   const runSideProcess = dependencies.runSideProcess ?? runPiSideProcess;
   pi.registerCommand(COMMAND_NAME, {
@@ -42,13 +42,13 @@ export function registerWhereNow(
     handler: async (args, ctx) => {
       if (ctx.mode !== 'tui') {
         ctx.ui.notify(
-          '/x-where-now requires interactive terminal mode.',
+          '/x-where-are-you requires interactive terminal mode.',
           'error',
         );
         return;
       }
       if (!ctx.model) {
-        ctx.ui.notify('/x-where-now requires an active model.', 'error');
+        ctx.ui.notify('/x-where-are-you requires an active model.', 'error');
         return;
       }
 
@@ -67,7 +67,7 @@ export function registerWhereNow(
       }
 
       const abortController = new AbortController();
-      const overlay = showWhereOverlay(
+      const overlay = showWhereAreYouOverlay(
         ctx,
         focus,
         abortController,
@@ -102,6 +102,6 @@ export function registerWhereNow(
   });
 }
 
-export default function xWhereNowExtension(pi: ExtensionAPI): void {
-  registerWhereNow(pi);
+export default function xWhereAreYouExtension(pi: ExtensionAPI): void {
+  registerWhereAreYou(pi);
 }
