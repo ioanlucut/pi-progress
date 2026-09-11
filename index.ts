@@ -2,6 +2,7 @@ import type {
   ExtensionAPI,
   ExtensionCommandContext,
 } from '@earendil-works/pi-coding-agent';
+import type { RenderMarkdown } from './glow.js';
 import { showWhereOverlay } from './overlay.js';
 import {
   generateWhereReport,
@@ -26,6 +27,7 @@ function showMeSkillPath(ctx: ExtensionCommandContext): string {
 }
 
 type WhereNowDependencies = {
+  renderMarkdown?: RenderMarkdown;
   runSideProcess?: RunSideProcess;
 };
 
@@ -65,7 +67,12 @@ export function registerWhereNow(
       }
 
       const abortController = new AbortController();
-      const overlay = showWhereOverlay(ctx, focus, abortController);
+      const overlay = showWhereOverlay(
+        ctx,
+        focus,
+        abortController,
+        dependencies.renderMarkdown,
+      );
       const controller = await overlay.controllerReady;
 
       try {
@@ -79,7 +86,9 @@ export function registerWhereNow(
           abortController.signal,
           runSideProcess,
         );
-        if (result.kind === 'success') controller.setAnswer(result.report);
+        if (result.kind === 'success') {
+          await controller.setAnswer(result.report);
+        }
       } catch (error) {
         if (!abortController.signal.aborted) {
           controller.setError(

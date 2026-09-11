@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { showWhereOverlay } from './overlay.ts';
 
 function createHarness(terminalRows = 40) {
+  const renderMarkdown = vi.fn(async (markdown: string) =>
+    markdown.split('\n').filter((line) => !line.startsWith('```'))
+  );
   let panel: {
     handleInput(data: string): void;
     handleMouse?(event: unknown): { handled?: boolean } | undefined;
@@ -10,6 +13,7 @@ function createHarness(terminalRows = 40) {
   const close = vi.fn();
   const requestRender = vi.fn();
   const theme = {
+    name: 'light',
     bg: vi.fn((_color: string, text: string) => text),
     bold: vi.fn((text: string) => text),
     fg: vi.fn((_color: string, text: string) => text),
@@ -34,6 +38,7 @@ function createHarness(terminalRows = 40) {
     close,
     ctx,
     getPanel: () => panel,
+    renderMarkdown,
     requestRender,
     theme,
   };
@@ -41,42 +46,56 @@ function createHarness(terminalRows = 40) {
 
 describe('x-where-now terminal overlay', () => {
   it('updates the ephemeral panel with the generated report', async () => {
-    const { ctx, getPanel, requestRender } = createHarness();
+    const {
+      ctx,
+      getPanel,
+      renderMarkdown,
+      requestRender,
+    } = createHarness();
     const abortController = new AbortController();
     const overlay = showWhereOverlay(
       ctx as never,
       'checkout flow',
       abortController,
+      renderMarkdown,
     );
     const controller = await overlay.controllerReady;
 
-    controller.setAnswer(
-      '```text\nPAY-1477\n├── Geometry fixed\n└── Merge and deploy remain\n```\n\nThe implementation is ready; delivery is not.',
-    );
+    getPanel()?.render(80);
+    const answer = '```text\nPAY-1477\n├── Geometry fixed\n└── Merge and deploy remain\n```\n\nThe implementation is ready; delivery is not.';
+    await controller.setAnswer(answer);
     const rendered = getPanel()?.render(80).join('\n') ?? '';
 
+    expect(renderMarkdown).toHaveBeenCalledWith(
+      answer,
+      74,
+      'light',
+      abortController.signal,
+    );
     expect(rendered).toContain('/x-where-now — checkout flow');
     expect(rendered).not.toContain('```');
     expect(rendered).toContain('PAY-1477');
     expect(rendered).toContain('Geometry fixed');
     expect(rendered).toContain('Merge and deploy remain');
     expect(rendered).toContain('delivery is not.');
+    expect(rendered).toContain('\u001b[3mPAY-1477\u001b[23m');
     expect(requestRender).toHaveBeenCalled();
   });
 
   it('renders every row as an opaque, fully bordered panel', async () => {
-    const { ctx, getPanel, theme } = createHarness();
+    const { ctx, getPanel, renderMarkdown, theme } = createHarness();
     const overlay = showWhereOverlay(
       ctx as never,
       '',
       new AbortController(),
+      renderMarkdown,
     );
     const controller = await overlay.controllerReady;
-    controller.setAnswer('Status\n\nMore status');
+    await controller.setAnswer('Status\n\nMore status');
 
     const rendered = getPanel()?.render(80) ?? [];
 
-    expect(theme.bg).toHaveBeenCalledTimes(rendered.length);
+    expect(theme.bg).toHaveBeenCalledTimes(rendered.length + 1);
     expect(rendered[0]?.trimStart()).toMatch(/^╭.*╮$/);
     expect(rendered.at(-1)?.trimStart()).toMatch(/^╰.*╯$/);
     expect(
@@ -87,14 +106,20 @@ describe('x-where-now terminal overlay', () => {
   });
 
   it('starts at the top and handles fullscreen mouse-wheel scrolling', async () => {
-    const { ctx, getPanel, requestRender } = createHarness(10);
+    const {
+      ctx,
+      getPanel,
+      renderMarkdown,
+      requestRender,
+    } = createHarness(10);
     const overlay = showWhereOverlay(
       ctx as never,
       '',
       new AbortController(),
+      renderMarkdown,
     );
     const controller = await overlay.controllerReady;
-    controller.setAnswer(
+    await controller.setAnswer(
       Array.from(
         { length: 20 },
         (_, index) => `Line ${String(index + 1).padStart(2, '0')}`,
@@ -123,9 +148,9 @@ describe('x-where-now terminal overlay', () => {
   });
 
   it('dismisses and aborts only the side report on Escape', () => {
-    const { close, ctx, getPanel } = createHarness();
+    const { close, ctx, getPanel, renderMarkdown } = createHarness();
     const abortController = new AbortController();
-    showWhereOverlay(ctx as never, '', abortController);
+    showWhereOverlay(ctx as never, '', abortController, renderMarkdown);
 
     getPanel()?.handleInput('\u001b');
 

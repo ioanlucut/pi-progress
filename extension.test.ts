@@ -14,7 +14,14 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md') {
     stderr: '',
     code: 0,
   });
-  registerWhereNow(pi as never, { runSideProcess });
+  const renderMarkdown = vi.fn().mockResolvedValue([
+    'Goal',
+    '  Finish checkout.',
+    '',
+    'Remaining',
+    '  1. Verify payment.',
+  ]);
+  registerWhereNow(pi as never, { renderMarkdown, runSideProcess });
 
   const rendered: string[][] = [];
   const requestRender = vi.fn();
@@ -76,6 +83,7 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md') {
     ctx,
     pi,
     rendered,
+    renderMarkdown,
     requestRender,
     runSideProcess,
   };
@@ -87,6 +95,7 @@ describe('/x-where-now', () => {
       commands,
       ctx,
       rendered,
+      renderMarkdown,
       requestRender,
       runSideProcess,
     } = createHarness();
@@ -94,6 +103,7 @@ describe('/x-where-now', () => {
     await commands.get('x-where-now')?.handler('payment flow', ctx);
 
     expect(runSideProcess).toHaveBeenCalledOnce();
+    expect(renderMarkdown).toHaveBeenCalledOnce();
     const request = runSideProcess.mock.calls[0][0];
     expect(request.input).toMatch(/^\/skill:show-me Help me understand, at a high level/);
     expect(request.input).toContain('Requested focus: payment flow');

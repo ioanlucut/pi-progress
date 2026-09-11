@@ -4,7 +4,6 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import type {
   Component,
-  MarkdownTheme,
   OverlayOptions,
   TUI,
   TuiMouseEvent,
@@ -12,12 +11,19 @@ import type {
 } from '@earendil-works/pi-tui';
 import {
   Key,
-  Markdown,
   matchesKey,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
 } from '@earendil-works/pi-tui';
+import {
+  applyTerminalItalics,
+  extractBackgroundAnsi,
+  type GlowStyle,
+  preserveTerminalBackground,
+  type RenderMarkdown,
+  renderMarkdownWithGlow,
+} from './glow.js';
 
 const MAX_HEIGHT_RATIO = 0.85;
 const PANEL_PADDING = 2;
@@ -35,27 +41,12 @@ const OVERLAY_OPTIONS: OverlayOptions = {
 
 type OverlayMode = 'answer' | 'error' | 'pending';
 
-function createMarkdownTheme(theme: Theme): MarkdownTheme {
-  return {
-    heading: (text) => theme.fg('mdHeading', text),
-    link: (text) => theme.fg('mdLink', text),
-    linkUrl: (text) => theme.fg('mdLinkUrl', text),
-    code: (text) => theme.fg('mdCode', text),
-    codeBlock: (text) => theme.fg('mdCodeBlock', text),
-    codeBlockBorder: () => '',
-    quote: (text) => theme.fg('mdQuote', text),
-    quoteBorder: (text) => theme.fg('mdQuoteBorder', text),
-    hr: (text) => theme.fg('mdHr', text),
-    listBullet: (text) => theme.fg('mdListBullet', text),
-    bold: (text) => theme.bold(text),
-    italic: (text) => theme.italic(text),
-    strikethrough: (text) => theme.strikethrough(text),
-    underline: (text) => theme.underline(text),
-  };
+function glowStyle(theme: Theme): GlowStyle {
+  return theme.name === 'light' ? 'light' : 'dark';
 }
 
 export type WhereOverlayController = {
-  setAnswer(text: string): void;
+  setAnswer(text: string): Promise<void>;
   setError(message: string): void;
 };
 
@@ -65,8 +56,9 @@ export type WhereOverlay = {
 };
 
 class WhereNowPanel implements Component, WhereOverlayController {
-  private answer = '';
-  private answerRenderer: Markdown | undefined;
+  private readonly backgroundAnsi: string;
+  private answerLines: string[] = [];
+  private contentWidth = 80;
   private error = '';
   private mode: OverlayMode = 'pending';
   private scrollOffset = 0;
@@ -78,18 +70,25 @@ class WhereNowPanel implements Component, WhereOverlayController {
     private readonly tui: TUI,
     private readonly close: () => void,
     private readonly abortController: AbortController,
-  ) {}
-
-  setAnswer(text: string): void {
-    this.mode = 'answer';
-    this.answer = text;
-    this.scrollOffset = 0;
-    this.answerRenderer = new Markdown(
-      text,
-      0,
-      0,
-      createMarkdownTheme(this.theme),
+    private readonly renderMarkdown: RenderMarkdown,
+  ) {
+    this.backgroundAnsi = extractBackgroundAnsi((text) =>
+      this.theme.bg('customMessageBg', text)
     );
+  }
+
+  async setAnswer(text: string): Promise<void> {
+    const lines = await this.renderMarkdown(
+      text,
+      this.contentWidth,
+      glowStyle(this.theme),
+      this.abortController.signal,
+    );
+    if (this.abortController.signal.aborted) return;
+
+    this.mode = 'answer';
+    this.answerLines = lines.map(applyTerminalItalics);
+    this.scrollOffset = 0;
     this.tui.requestRender();
   }
 
@@ -131,6 +130,7 @@ class WhereNowPanel implements Component, WhereOverlayController {
       1,
       width - 2 - (PANEL_PADDING * 2),
     );
+    this.contentWidth = contentWidth;
     const body = this.renderBody(contentWidth);
     const visibleBodyRows = Math.max(1, maxRows - FIXED_FRAME_ROWS);
     const overflow = Math.max(0, body.length - visibleBodyRows);
@@ -149,14 +149,7 @@ class WhereNowPanel implements Component, WhereOverlayController {
   }
 
   invalidate(): void {
-    if (this.answerRenderer) {
-      this.answerRenderer = new Markdown(
-        this.answer,
-        0,
-        0,
-        createMarkdownTheme(this.theme),
-      );
-    }
+    // Glow returns complete ANSI lines, so there is no local renderer cache.
   }
 
   private scrollBy(delta: number): boolean {
@@ -219,13 +212,14 @@ class WhereNowPanel implements Component, WhereOverlayController {
     const fitted = truncateToWidth(line, width, '', false);
     const padded = fitted
       + ' '.repeat(Math.max(0, width - visibleWidth(fitted)));
-    return this.theme.bg('customMessageBg', padded);
+    return this.theme.bg(
+      'customMessageBg',
+      preserveTerminalBackground(padded, this.backgroundAnsi),
+    );
   }
 
   private renderBody(width: number): string[] {
-    if (this.mode === 'answer' && this.answerRenderer) {
-      return this.answerRenderer.render(width);
-    }
+    if (this.mode === 'answer') return this.answerLines;
 
     const text = this.mode === 'pending'
       ? this.theme.fg('warning', PENDING_TEXT)
@@ -240,6 +234,7 @@ export function showWhereOverlay(
   ctx: ExtensionCommandContext,
   focus: string,
   abortController: AbortController,
+  renderMarkdown: RenderMarkdown = renderMarkdownWithGlow,
 ): WhereOverlay {
   let ready!: (controller: WhereOverlayController) => void;
   const controllerReady = new Promise<WhereOverlayController>((resolve) => {
@@ -253,6 +248,7 @@ export function showWhereOverlay(
         tui,
         () => done(undefined),
         abortController,
+        renderMarkdown,
       );
       ready(panel);
       return panel;
