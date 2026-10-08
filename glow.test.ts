@@ -6,7 +6,7 @@ import {
   renderMarkdownWithGlow,
 } from './glow.ts';
 
-describe('x-where-are-you Glow rendering', () => {
+describe('istack-where-are-you Glow rendering', () => {
   it('renders the complete Markdown through non-interactive Glow', async () => {
     const execute = vi.fn().mockResolvedValue({
       code: 0,

@@ -44,7 +44,7 @@ function createHarness(terminalRows = 40) {
   };
 }
 
-describe('x-where-are-you terminal overlay', () => {
+describe('istack-where-are-you terminal overlay', () => {
   it('updates the ephemeral panel with the generated report', async () => {
     const {
       ctx,
@@ -72,7 +72,7 @@ describe('x-where-are-you terminal overlay', () => {
       'light',
       abortController.signal,
     );
-    expect(rendered).toContain('/x-where-are-you — checkout flow');
+    expect(rendered).toContain('/istack-where-are-you — checkout flow');
     expect(rendered).not.toContain('```');
     expect(rendered).toContain('PAY-1477');
     expect(rendered).toContain('Geometry fixed');

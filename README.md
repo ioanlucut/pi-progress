@@ -1,15 +1,15 @@
-# x-where-are-you
+# istack-where-are-you
 
 Global Pi extension that asks the required `show-me` skill for an ephemeral, high-level view of current progress and remaining work.
 
 ## Usage
 
 ```text
-/x-where-are-you
-/x-where-are-you payment flow
+/istack-where-are-you
+/istack-where-are-you payment flow
 ```
 
-`/x-where-are-you` snapshots the current compaction-aware conversation, records whether the main agent is active, and collects read-only Git state, live metadata for the current GitHub pull request, and the most recently active `planning-with-files` folder under `docs/`. It starts an ephemeral Pi child process with the current model and sends a literal `/skill:show-me` invocation pinned to the installed skill file.
+`/istack-where-are-you` snapshots the current compaction-aware conversation, records whether the main agent is active, and collects read-only Git state, live metadata for the current GitHub pull request, and the most recently active `planning-with-files` folder under `docs/`. It starts an ephemeral Pi child process with the current model and sends a literal `/skill:show-me` invocation pinned to the installed skill file.
 
 The extension supplies status evidence, not a presentation template. It asks `show-me` to explain where the work stands and what remains, then sends the skill's complete response to Glow without extracting or rearranging it. The skill chooses whether a diagram, tree, prose, Markdown sections, or another supported visual best explains the current state.
 

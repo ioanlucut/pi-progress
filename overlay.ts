@@ -167,7 +167,7 @@ class WhereAreYouPanel implements Component, WhereAreYouOverlayController {
     const innerWidth = Math.max(0, width - 2);
     const suffix = this.focus ? ` — ${this.focus}` : '';
     const title = truncateToWidth(
-      ` /x-where-are-you${suffix} `,
+      ` /istack-where-are-you${suffix} `,
       innerWidth,
       '…',
       false,

@@ -11,7 +11,7 @@ import {
   type RunSideProcess,
 } from './report.js';
 
-const COMMAND_NAME = 'x-where-are-you';
+const COMMAND_NAME = 'istack-where-are-you';
 const SHOW_ME_SKILL_NAME = 'show-me';
 
 function showMeSkillPath(ctx: ExtensionCommandContext): string {
@@ -20,7 +20,7 @@ function showMeSkillPath(ctx: ExtensionCommandContext): string {
   );
   if (!skill) {
     throw new Error(
-      '/x-where-are-you requires the show-me skill to be available in this session.',
+      '/istack-where-are-you requires the show-me skill to be available in this session.',
     );
   }
   return skill.filePath;
@@ -42,13 +42,13 @@ export function registerWhereAreYou(
     handler: async (args, ctx) => {
       if (ctx.mode !== 'tui') {
         ctx.ui.notify(
-          '/x-where-are-you requires interactive terminal mode.',
+          '/istack-where-are-you requires interactive terminal mode.',
           'error',
         );
         return;
       }
       if (!ctx.model) {
-        ctx.ui.notify('/x-where-are-you requires an active model.', 'error');
+        ctx.ui.notify('/istack-where-are-you requires an active model.', 'error');
         return;
       }
 

@@ -89,7 +89,7 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md') {
   };
 }
 
-describe('/x-where-are-you', () => {
+describe('/istack-where-are-you', () => {
   it('runs show-me as an isolated remaining-work report without adding session entries', async () => {
     const {
       commands,
@@ -100,7 +100,7 @@ describe('/x-where-are-you', () => {
       runSideProcess,
     } = createHarness();
 
-    await commands.get('x-where-are-you')?.handler('payment flow', ctx);
+    await commands.get('istack-where-are-you')?.handler('payment flow', ctx);
 
     expect(runSideProcess).toHaveBeenCalledOnce();
     expect(renderMarkdown).toHaveBeenCalledOnce();
@@ -118,7 +118,7 @@ describe('/x-where-are-you', () => {
       '--no-context-files',
     ]));
     expect(rendered[0].join('\n')).toContain(
-      '/x-where-are-you — payment flow',
+      '/istack-where-are-you — payment flow',
     );
     expect(requestRender).toHaveBeenCalled();
     expect(ctx.sessionManager).not.toHaveProperty('appendMessage');
@@ -128,10 +128,10 @@ describe('/x-where-are-you', () => {
     const { commands, ctx, runSideProcess } = createHarness();
     ctx.mode = 'rpc';
 
-    await commands.get('x-where-are-you')?.handler('', ctx);
+    await commands.get('istack-where-are-you')?.handler('', ctx);
 
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      '/x-where-are-you requires interactive terminal mode.',
+      '/istack-where-are-you requires interactive terminal mode.',
       'error',
     );
     expect(runSideProcess).not.toHaveBeenCalled();
@@ -141,10 +141,10 @@ describe('/x-where-are-you', () => {
     const { commands, ctx, runSideProcess } = createHarness();
     ctx.getSystemPromptOptions = () => ({ skills: [] });
 
-    await commands.get('x-where-are-you')?.handler('', ctx);
+    await commands.get('istack-where-are-you')?.handler('', ctx);
 
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      '/x-where-are-you requires the show-me skill to be available in this session.',
+      '/istack-where-are-you requires the show-me skill to be available in this session.',
       'error',
     );
     expect(ctx.ui.custom).not.toHaveBeenCalled();
