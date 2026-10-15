@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { registerWhereAreYou } from './index.ts';
+import { registerProgress } from './index.ts';
 
 function createHarness(skillPath = '/skills/show-me/SKILL.md') {
   const commands = new Map<string, { handler: Function }>();
@@ -21,7 +21,7 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md') {
     'Remaining',
     '  1. Verify payment.',
   ]);
-  registerWhereAreYou(pi as never, { renderMarkdown, runSideProcess });
+  registerProgress(pi as never, { renderMarkdown, runSideProcess });
 
   const rendered: string[][] = [];
   const requestRender = vi.fn();
@@ -89,7 +89,7 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md') {
   };
 }
 
-describe('/istack-where-are-you', () => {
+describe('/istack-progress', () => {
   it('runs show-me as an isolated remaining-work report without adding session entries', async () => {
     const {
       commands,
@@ -100,7 +100,7 @@ describe('/istack-where-are-you', () => {
       runSideProcess,
     } = createHarness();
 
-    await commands.get('istack-where-are-you')?.handler('payment flow', ctx);
+    await commands.get('istack-progress')?.handler('payment flow', ctx);
 
     expect(runSideProcess).toHaveBeenCalledOnce();
     expect(renderMarkdown).toHaveBeenCalledOnce();
@@ -117,9 +117,7 @@ describe('/istack-where-are-you', () => {
       '/skills/show-me/SKILL.md',
       '--no-context-files',
     ]));
-    expect(rendered[0].join('\n')).toContain(
-      '/istack-where-are-you — payment flow',
-    );
+    expect(rendered[0].join('\n')).toContain('◆ istack-progress · payment flow');
     expect(requestRender).toHaveBeenCalled();
     expect(ctx.sessionManager).not.toHaveProperty('appendMessage');
   });
@@ -128,10 +126,10 @@ describe('/istack-where-are-you', () => {
     const { commands, ctx, runSideProcess } = createHarness();
     ctx.mode = 'rpc';
 
-    await commands.get('istack-where-are-you')?.handler('', ctx);
+    await commands.get('istack-progress')?.handler('', ctx);
 
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      '/istack-where-are-you requires interactive terminal mode.',
+      '/istack-progress requires interactive terminal mode.',
       'error',
     );
     expect(runSideProcess).not.toHaveBeenCalled();
@@ -141,10 +139,10 @@ describe('/istack-where-are-you', () => {
     const { commands, ctx, runSideProcess } = createHarness();
     ctx.getSystemPromptOptions = () => ({ skills: [] });
 
-    await commands.get('istack-where-are-you')?.handler('', ctx);
+    await commands.get('istack-progress')?.handler('', ctx);
 
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      '/istack-where-are-you requires the show-me skill to be available in this session.',
+      '/istack-progress requires the show-me skill to be available in this session.',
       'error',
     );
     expect(ctx.ui.custom).not.toHaveBeenCalled();

@@ -20,7 +20,7 @@ import {
 const temporaryDirectories: string[] = [];
 
 async function createTemporaryDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'istack-where-are-you-'));
+  const directory = await mkdtemp(join(tmpdir(), 'istack-progress-'));
   temporaryDirectories.push(directory);
   return directory;
 }
@@ -50,7 +50,7 @@ afterEach(async () => {
   );
 });
 
-describe('istack-where-are-you report context', () => {
+describe('istack-progress report context', () => {
   it('gives show-me status evidence without prescribing its output format', () => {
     const request = buildReportRequest(
       {
@@ -64,7 +64,8 @@ describe('istack-where-are-you report context', () => {
 
     expect(request).toMatch(/^\/skill:show-me /);
     expect(request).toContain('where this coding work stands and what remains');
-    expect(request).toContain('Use your own judgment and the show-me skill');
+    expect(request).toContain('Mark an item complete only on evidence');
+    expect(request).toContain('End with the next concrete step.');
     expect(request).not.toContain('Return Markdown in this order');
     expect(request).not.toContain('## Total plan status');
     expect(request).not.toContain('### Missing');
@@ -88,7 +89,7 @@ describe('istack-where-are-you report context', () => {
     expect(request).toContain('BEGIN-');
     expect(request).toContain('-LATEST');
     expect(request).toContain(
-      'conversation context trimmed by /istack-where-are-you',
+      'conversation context trimmed by /istack-progress',
     );
   });
 
@@ -192,7 +193,7 @@ describe('istack-where-are-you report context', () => {
   });
 });
 
-describe('istack-where-are-you report generation', () => {
+describe('istack-progress report generation', () => {
   it('runs an ephemeral Pi child with the exact show-me skill and no tools', async () => {
     const cwd = await createTemporaryDirectory();
     const runSideProcess = vi.fn().mockResolvedValue({

@@ -12,24 +12,30 @@ import type {
 import {
   Key,
   matchesKey,
+  stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
 } from '@earendil-works/pi-tui';
+import { defaultActions, type PanelActions } from './actions.js';
 import {
-  applyTerminalItalics,
   extractBackgroundAnsi,
-  type GlowStyle,
   preserveTerminalBackground,
   type RenderMarkdown,
   renderMarkdownWithGlow,
 } from './glow.js';
 
 const MAX_HEIGHT_RATIO = 0.85;
-const PANEL_PADDING = 2;
+const PANEL_PADDING = 3;
 const FIXED_FRAME_ROWS = 4;
-const PENDING_TEXT = 'Finding the high-level work still remaining…';
-const FOOTER = '↑/↓ to scroll · Esc to dismiss';
+const PENDING_TEXT = 'Reading the session, Git, and plan evidence…';
+const TITLE = 'istack-progress';
+const FOOTER_HINT = 'j/k scroll · n/p section · o html · y copy · esc';
+const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+const SPINNER_INTERVAL_MS = 80;
+const NOTICE_MS = 2_000;
+const SECTION_LABEL_WIDTH = 26;
+const TRACK_LENGTH = 8;
 
 const OVERLAY_OPTIONS: OverlayOptions = {
   anchor: 'right-center',
@@ -40,29 +46,64 @@ const OVERLAY_OPTIONS: OverlayOptions = {
 };
 
 type OverlayMode = 'answer' | 'error' | 'pending';
+type Section = { row: number; title: string };
 
-function glowStyle(theme: Theme): GlowStyle {
-  return theme.name === 'light' ? 'light' : 'dark';
-}
-
-export type WhereAreYouOverlayController = {
+export type ProgressOverlayController = {
   setAnswer(text: string): Promise<void>;
   setError(message: string): void;
 };
 
-export type WhereAreYouOverlay = {
+export type ProgressOverlay = {
   closed: Promise<void>;
-  controllerReady: Promise<WhereAreYouOverlayController>;
+  controllerReady: Promise<ProgressOverlayController>;
 };
 
-class WhereAreYouPanel implements Component, WhereAreYouOverlayController {
+/**
+ * Markdown headings matched to the rendered rows they became, in order, so the panel can jump
+ * between sections and name the one on screen. A heading whose text cannot be found is skipped.
+ */
+export function findSections(markdown: string, renderedLines: string[]): Section[] {
+  const plain = renderedLines.map((line) => stripTerminalSequences(line));
+  const sections: Section[] = [];
+  let inFence = false;
+  let from = 0;
+  for (const line of markdown.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    const heading = inFence ? undefined : /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line)?.[1];
+    if (!heading) continue;
+    const needle = heading.replaceAll(/[`*_]/g, '').trim();
+    const row = plain.findIndex((text, index) => index >= from && text.includes(needle));
+    if (row === -1) continue;
+    sections.push({ row, title: needle });
+    from = row + 1;
+  }
+  return sections;
+}
+
+/**
+ * The report panel: a neutral raised surface (Pi's pending-tool background, never a tinted message
+ * color) inside a muted rounded frame, with the accent reserved for the title and the footer naming
+ * the section on screen. Body typography comes from Glow and the theme; the panel adds padding.
+ */
+export class ProgressPanel implements Component, ProgressOverlayController {
   private readonly backgroundAnsi: string;
   private answerLines: string[] = [];
+  private markdown = '';
+  private sections: Section[] = [];
   private contentWidth = 80;
+  private lastWidth = 80;
   private error = '';
+  private notice = '';
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private mode: OverlayMode = 'pending';
   private scrollOffset = 0;
   private maxScrollOffset = 0;
+  private visibleBodyRows = 1;
+  private spinnerFrame = 0;
+  private spinner: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     private readonly focus: string,
@@ -71,28 +112,35 @@ class WhereAreYouPanel implements Component, WhereAreYouOverlayController {
     private readonly close: () => void,
     private readonly abortController: AbortController,
     private readonly renderMarkdown: RenderMarkdown,
+    private readonly actions: PanelActions = defaultActions,
   ) {
     this.backgroundAnsi = extractBackgroundAnsi((text) =>
-      this.theme.bg('customMessageBg', text)
+      this.theme.bg('toolPendingBg', text)
     );
+    this.startSpinner();
   }
 
   async setAnswer(text: string): Promise<void> {
     const lines = await this.renderMarkdown(
       text,
       this.contentWidth,
-      glowStyle(this.theme),
+      this.theme,
       this.abortController.signal,
     );
     if (this.abortController.signal.aborted) return;
 
+    this.stopSpinner();
     this.mode = 'answer';
-    this.answerLines = lines.map(applyTerminalItalics);
+    this.markdown = text;
+    this.answerLines = lines;
+    // Body rows carry one blank row above the report, so section rows shift by one.
+    this.sections = findSections(text, lines).map((section) => ({ ...section, row: section.row + 1 }));
     this.scrollOffset = 0;
     this.tui.requestRender();
   }
 
   setError(message: string): void {
+    this.stopSpinner();
     this.mode = 'error';
     this.error = message;
     this.scrollOffset = 0;
@@ -101,16 +149,49 @@ class WhereAreYouPanel implements Component, WhereAreYouOverlayController {
 
   handleInput(data: string): void {
     if (matchesKey(data, Key.escape)) {
-      this.abortController.abort();
-      this.close();
+      this.dismiss();
       return;
     }
-    if (matchesKey(data, Key.up)) {
+    if (matchesKey(data, Key.up) || data === 'k') {
       this.scrollBy(-1);
       return;
     }
-    if (matchesKey(data, Key.down)) {
+    if (matchesKey(data, Key.down) || data === 'j') {
       this.scrollBy(1);
+      return;
+    }
+    if (matchesKey(data, Key.pageUp)) {
+      this.scrollBy(-this.visibleBodyRows);
+      return;
+    }
+    if (matchesKey(data, Key.pageDown) || data === ' ') {
+      this.scrollBy(this.visibleBodyRows);
+      return;
+    }
+    if (matchesKey(data, Key.home) || data === 'g') {
+      this.scrollTo(0);
+      return;
+    }
+    if (matchesKey(data, Key.end) || data === 'G') {
+      this.scrollTo(this.maxScrollOffset);
+      return;
+    }
+    if (data === 'n' || matchesKey(data, Key.tab)) {
+      this.jumpToSection(1);
+      return;
+    }
+    if (data === 'p' || matchesKey(data, 'shift+tab')) {
+      this.jumpToSection(-1);
+      return;
+    }
+    if (data === 'o') {
+      void this.runAction('Opened in the browser', () =>
+        this.actions.open(this.render(this.lastWidth), this.theme, this.plainTitle())
+      );
+      return;
+    }
+    if (data === 'y') {
+      void this.runAction('Markdown copied', () => this.actions.copy(this.markdown));
     }
   }
 
@@ -121,6 +202,7 @@ class WhereAreYouPanel implements Component, WhereAreYouOverlayController {
   }
 
   render(width: number): string[] {
+    this.lastWidth = width;
     const terminalRows = this.tui.terminal.rows ?? 24;
     const maxRows = Math.max(
       FIXED_FRAME_ROWS + 1,
@@ -128,21 +210,21 @@ class WhereAreYouPanel implements Component, WhereAreYouOverlayController {
     );
     const contentWidth = Math.max(
       1,
-      width - 2 - (PANEL_PADDING * 2),
+      width - 2 - (this.padding(width) * 2),
     );
     this.contentWidth = contentWidth;
     const body = this.renderBody(contentWidth);
-    const visibleBodyRows = Math.max(1, maxRows - FIXED_FRAME_ROWS);
-    const overflow = Math.max(0, body.length - visibleBodyRows);
+    this.visibleBodyRows = Math.max(1, maxRows - FIXED_FRAME_ROWS);
+    const overflow = Math.max(0, body.length - this.visibleBodyRows);
     this.maxScrollOffset = overflow;
     this.scrollOffset = Math.min(this.scrollOffset, overflow);
     const start = this.scrollOffset;
-    const visibleBody = body.slice(start, start + visibleBodyRows);
+    const visibleBody = body.slice(start, start + this.visibleBodyRows);
     const framed = [
       this.renderTopBorder(width),
       ...visibleBody.map((line) => this.renderContentLine(line, width)),
       this.renderDivider(width),
-      this.renderContentLine(this.theme.fg('dim', FOOTER), width),
+      this.renderContentLine(this.renderFooter(contentWidth), width),
       this.renderBottomBorder(width),
     ];
     return framed.map((line) => this.renderSurface(line, width));
@@ -152,60 +234,180 @@ class WhereAreYouPanel implements Component, WhereAreYouOverlayController {
     // Glow returns complete ANSI lines, so there is no local renderer cache.
   }
 
+  private dismiss(): void {
+    this.stopSpinner();
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.abortController.abort();
+    this.close();
+  }
+
+  private startSpinner(): void {
+    this.spinner = setInterval(() => {
+      this.spinnerFrame = (this.spinnerFrame + 1) % SPINNER_FRAMES.length;
+      this.tui.requestRender();
+    }, SPINNER_INTERVAL_MS);
+    this.spinner.unref?.();
+  }
+
+  private stopSpinner(): void {
+    if (this.spinner === undefined) return;
+    clearInterval(this.spinner);
+    this.spinner = undefined;
+  }
+
+  /** Run a report action and show its outcome in the footer for a moment. */
+  private async runAction(done: string, action: () => Promise<void>): Promise<void> {
+    if (this.mode !== 'answer') return;
+    try {
+      await action();
+      this.showNotice(done);
+    } catch (error) {
+      this.showNotice(`✗ ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private showNotice(text: string): void {
+    this.notice = text;
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => {
+      this.notice = '';
+      this.tui.requestRender();
+    }, NOTICE_MS);
+    this.noticeTimer.unref?.();
+    this.tui.requestRender();
+  }
+
   private scrollBy(delta: number): boolean {
-    const nextOffset = Math.max(
-      0,
-      Math.min(this.maxScrollOffset, this.scrollOffset + delta),
-    );
+    return this.scrollTo(this.scrollOffset + delta);
+  }
+
+  private scrollTo(offset: number): boolean {
+    const nextOffset = Math.max(0, Math.min(this.maxScrollOffset, offset));
     if (nextOffset === this.scrollOffset) return false;
     this.scrollOffset = nextOffset;
     this.tui.requestRender();
     return true;
   }
 
+  /** `n` goes to the next heading; `p` goes to the top of this section, then to the one before. */
+  private jumpToSection(direction: 1 | -1): void {
+    const current = this.currentSectionIndex();
+    if (direction === 1) {
+      const next = this.sections[current + 1];
+      if (next) this.scrollTo(next.row);
+      return;
+    }
+    const here = this.sections[current];
+    if (here && here.row < this.scrollOffset) {
+      this.scrollTo(here.row);
+      return;
+    }
+    this.scrollTo(this.sections[current - 1]?.row ?? 0);
+  }
+
+  /** The section whose heading is at or above the first visible row; before the first heading there is none. */
+  private currentSectionIndex(): number {
+    let current = -1;
+    this.sections.forEach((section, index) => {
+      if (section.row <= this.scrollOffset + 1) current = index;
+    });
+    return current;
+  }
+
+  private padding(width: number): number {
+    return Math.min(PANEL_PADDING, Math.floor(Math.max(0, width - 2) / 2));
+  }
+
+  private plainTitle(): string {
+    return `${TITLE}${this.focus ? ` · ${this.focus}` : ''}`;
+  }
+
   private renderTopBorder(width: number): string {
     const innerWidth = Math.max(0, width - 2);
-    const suffix = this.focus ? ` — ${this.focus}` : '';
-    const title = truncateToWidth(
-      ` /istack-where-are-you${suffix} `,
-      innerWidth,
+    const lead = '─'.repeat(Math.min(2, innerWidth));
+    const focus = this.focus ? ` · ${this.focus}` : '';
+    const plainTitle = truncateToWidth(
+      ` ◆ ${TITLE}${focus} `,
+      Math.max(0, innerWidth - lead.length),
       '…',
       false,
     );
-    const remaining = Math.max(0, innerWidth - visibleWidth(title));
-    return this.theme.fg('borderAccent', '╭')
-      + this.theme.fg('customMessageText', this.theme.bold(title))
-      + this.theme.fg('borderAccent', `${'─'.repeat(remaining)}╮`);
+    const focusStart = plainTitle.indexOf(' ·');
+    const styledTitle = focusStart === -1 || !this.focus
+      ? this.theme.fg('accent', this.theme.bold(plainTitle))
+      : this.theme.fg('accent', this.theme.bold(plainTitle.slice(0, focusStart)))
+        + this.theme.fg('muted', plainTitle.slice(focusStart));
+    const remaining = Math.max(
+      0,
+      innerWidth - lead.length - visibleWidth(plainTitle),
+    );
+    return this.theme.fg('borderMuted', `╭${lead}`)
+      + styledTitle
+      + this.theme.fg('borderMuted', `${'─'.repeat(remaining)}╮`);
   }
 
   private renderDivider(width: number): string {
     return this.theme.fg(
-      'borderAccent',
+      'borderMuted',
       `├${'─'.repeat(Math.max(0, width - 2))}┤`,
     );
   }
 
   private renderBottomBorder(width: number): string {
     return this.theme.fg(
-      'borderAccent',
+      'borderMuted',
       `╰${'─'.repeat(Math.max(0, width - 2))}╯`,
     );
   }
 
+  private renderFooter(contentWidth: number): string {
+    const left = this.notice
+      ? this.theme.fg('accent', this.notice)
+      : this.theme.fg('dim', FOOTER_HINT);
+    const right = this.renderPosition();
+    if (!right) return left;
+    // In a narrow panel the position wins over the key hints, which shrink to make room.
+    const room = contentWidth - visibleWidth(right) - 1;
+    if (room < 8) return left;
+    const fitted = truncateToWidth(left, room, '…', false);
+    return `${fitted}${' '.repeat(room - visibleWidth(fitted) + 1)}${right}`;
+  }
+
+  /** The section on screen and where the viewport sits, as `2/4 What remains ··●·····`. */
+  private renderPosition(): string {
+    if (this.mode !== 'answer' || this.maxScrollOffset === 0) return '';
+    const parts: string[] = [];
+    const current = this.currentSectionIndex();
+    const section = this.sections[current];
+    if (section) {
+      const label = truncateToWidth(
+        `${String(current + 1)}/${String(this.sections.length)} ${section.title}`,
+        SECTION_LABEL_WIDTH,
+        '…',
+        false,
+      );
+      parts.push(this.theme.fg('muted', label));
+    }
+    const thumb = Math.round((this.scrollOffset / this.maxScrollOffset) * (TRACK_LENGTH - 1));
+    const track = Array.from(
+      { length: TRACK_LENGTH },
+      (_, index) => (index === thumb ? '●' : '·'),
+    ).join('');
+    parts.push(this.theme.fg('accent', track));
+    return parts.join(' ');
+  }
+
   private renderContentLine(content: string, width: number): string {
     const innerWidth = Math.max(0, width - 2);
-    const padding = Math.min(
-      PANEL_PADDING,
-      Math.floor(innerWidth / 2),
-    );
+    const padding = this.padding(width);
     const contentWidth = Math.max(0, innerWidth - (padding * 2));
     const fitted = truncateToWidth(content, contentWidth, '…', false);
     const rightFill = Math.max(0, contentWidth - visibleWidth(fitted));
-    return this.theme.fg('borderAccent', '│')
+    return this.theme.fg('borderMuted', '│')
       + ' '.repeat(padding)
       + fitted
       + ' '.repeat(rightFill + padding)
-      + this.theme.fg('borderAccent', '│');
+      + this.theme.fg('borderMuted', '│');
   }
 
   private renderSurface(line: string, width: number): string {
@@ -213,42 +415,47 @@ class WhereAreYouPanel implements Component, WhereAreYouOverlayController {
     const padded = fitted
       + ' '.repeat(Math.max(0, width - visibleWidth(fitted)));
     return this.theme.bg(
-      'customMessageBg',
+      'toolPendingBg',
       preserveTerminalBackground(padded, this.backgroundAnsi),
     );
   }
 
   private renderBody(width: number): string[] {
-    if (this.mode === 'answer') return this.answerLines;
+    // One empty row above and below the report keeps the first heading off the frame.
+    if (this.mode === 'answer') return ['', ...this.answerLines, ''];
 
     const text = this.mode === 'pending'
-      ? this.theme.fg('warning', PENDING_TEXT)
-      : this.theme.fg('error', this.error);
-    return text.split('\n').flatMap((line) =>
+      ? this.theme.fg('accent', SPINNER_FRAMES[this.spinnerFrame] ?? '⠋')
+        + ' '
+        + this.theme.fg('muted', PENDING_TEXT)
+      : this.theme.fg('error', '✗ ') + this.theme.fg('text', this.error);
+    return ['', ...text.split('\n').flatMap((line) =>
       wrapTextWithAnsi(line || ' ', width)
-    );
+    )];
   }
 }
 
-export function showWhereAreYouOverlay(
+export function showProgressOverlay(
   ctx: ExtensionCommandContext,
   focus: string,
   abortController: AbortController,
   renderMarkdown: RenderMarkdown = renderMarkdownWithGlow,
-): WhereAreYouOverlay {
-  let ready!: (controller: WhereAreYouOverlayController) => void;
-  const controllerReady = new Promise<WhereAreYouOverlayController>((resolve) => {
+  actions: PanelActions = defaultActions,
+): ProgressOverlay {
+  let ready!: (controller: ProgressOverlayController) => void;
+  const controllerReady = new Promise<ProgressOverlayController>((resolve) => {
     ready = resolve;
   });
   const closed = ctx.ui.custom<void>(
     (tui, theme, _keybindings, done) => {
-      const panel = new WhereAreYouPanel(
+      const panel = new ProgressPanel(
         focus,
         theme,
         tui,
         () => done(undefined),
         abortController,
         renderMarkdown,
+        actions,
       );
       ready(panel);
       return panel;

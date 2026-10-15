@@ -3,7 +3,7 @@ import type {
   ExtensionCommandContext,
 } from '@earendil-works/pi-coding-agent';
 import type { RenderMarkdown } from './glow.js';
-import { showWhereAreYouOverlay } from './overlay.js';
+import { showProgressOverlay } from './overlay.js';
 import {
   generateWhereReport,
   runPiSideProcess,
@@ -11,7 +11,7 @@ import {
   type RunSideProcess,
 } from './report.js';
 
-const COMMAND_NAME = 'istack-where-are-you';
+const COMMAND_NAME = 'istack-progress';
 const SHOW_ME_SKILL_NAME = 'show-me';
 
 function showMeSkillPath(ctx: ExtensionCommandContext): string {
@@ -20,20 +20,20 @@ function showMeSkillPath(ctx: ExtensionCommandContext): string {
   );
   if (!skill) {
     throw new Error(
-      '/istack-where-are-you requires the show-me skill to be available in this session.',
+      '/istack-progress requires the show-me skill to be available in this session.',
     );
   }
   return skill.filePath;
 }
 
-type WhereAreYouDependencies = {
+type ProgressDependencies = {
   renderMarkdown?: RenderMarkdown;
   runSideProcess?: RunSideProcess;
 };
 
-export function registerWhereAreYou(
+export function registerProgress(
   pi: ExtensionAPI,
-  dependencies: WhereAreYouDependencies = {},
+  dependencies: ProgressDependencies = {},
 ): void {
   const runSideProcess = dependencies.runSideProcess ?? runPiSideProcess;
   pi.registerCommand(COMMAND_NAME, {
@@ -42,13 +42,13 @@ export function registerWhereAreYou(
     handler: async (args, ctx) => {
       if (ctx.mode !== 'tui') {
         ctx.ui.notify(
-          '/istack-where-are-you requires interactive terminal mode.',
+          '/istack-progress requires interactive terminal mode.',
           'error',
         );
         return;
       }
       if (!ctx.model) {
-        ctx.ui.notify('/istack-where-are-you requires an active model.', 'error');
+        ctx.ui.notify('/istack-progress requires an active model.', 'error');
         return;
       }
 
@@ -67,7 +67,7 @@ export function registerWhereAreYou(
       }
 
       const abortController = new AbortController();
-      const overlay = showWhereAreYouOverlay(
+      const overlay = showProgressOverlay(
         ctx,
         focus,
         abortController,
@@ -102,6 +102,6 @@ export function registerWhereAreYou(
   });
 }
 
-export default function xWhereAreYouExtension(pi: ExtensionAPI): void {
-  registerWhereAreYou(pi);
+export default function progressExtension(pi: ExtensionAPI): void {
+  registerProgress(pi);
 }
