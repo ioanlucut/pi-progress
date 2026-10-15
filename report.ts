@@ -25,7 +25,7 @@ const MIN_REPORT_INPUT_CHARS = 4_000;
 const PROJECT_EVIDENCE_BUDGET_RATIO = 0.35;
 const GIT_EVIDENCE_BUDGET_RATIO = 0.25;
 const PULL_REQUEST_EVIDENCE_BUDGET_RATIO = 0.2;
-const TRIM_MARKER = '\n\n[... earlier conversation context trimmed by /istack-progress ...]\n\n';
+const TRIM_MARKER = '\n\n[... earlier conversation context trimmed by /istack-status ...]\n\n';
 
 export type ProjectEvidence = {
   git: string;
@@ -75,7 +75,7 @@ export type WhereReportResult =
 function boundedText(text: string, maxChars: number): string {
   if (maxChars <= 0) return '';
   if (text.length <= maxChars) return text;
-  const marker = '\n[... evidence truncated by /istack-progress ...]';
+  const marker = '\n[... evidence truncated by /istack-status ...]';
   if (maxChars <= marker.length) return text.slice(0, maxChars);
   return `${text.slice(0, maxChars - marker.length)}${marker}`;
 }
@@ -262,7 +262,7 @@ export function buildReportRequest(
   const maxInputChars = availableInputTokens * CHARS_PER_TOKEN_SAFETY_RATIO;
   if (maxInputChars < MIN_REPORT_INPUT_CHARS) {
     throw new Error(
-      'The active model has no safe input budget for /istack-progress.',
+      'The active model has no safe input budget for /istack-status.',
     );
   }
   const evidenceBudget = Math.floor(
@@ -407,7 +407,7 @@ export async function generateWhereReport(
   runSideProcess: RunSideProcess = runPiSideProcess,
 ): Promise<WhereReportResult> {
   const model = ctx.model;
-  if (!model) throw new Error('/istack-progress requires an active model.');
+  if (!model) throw new Error('/istack-status requires an active model.');
 
   const evidence = await collectProjectEvidence(
     ctx.cwd,
@@ -438,10 +438,10 @@ export async function generateWhereReport(
   if (result.code !== 0) {
     throw new Error(
       result.stderr.trim()
-      || `/istack-progress side process exited with code ${result.code}.`,
+      || `/istack-status side process exited with code ${result.code}.`,
     );
   }
   const report = result.stdout.trim();
-  if (!report) throw new Error('/istack-progress returned no text content.');
+  if (!report) throw new Error('/istack-status returned no text content.');
   return { kind: 'success', report };
 }

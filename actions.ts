@@ -40,7 +40,7 @@ export const defaultActions: PanelActions = {
       rows,
       title,
     });
-    const directory = await mkdtemp(join(tmpdir(), 'istack-progress-'));
+    const directory = await mkdtemp(join(tmpdir(), 'istack-status-'));
     const path = join(directory, 'report.html');
     await writeFile(path, html, 'utf8');
     await run('open', [path]);

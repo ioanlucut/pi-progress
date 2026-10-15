@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findSections, showProgressOverlay } from './overlay.ts';
+import { findSections, showStatusOverlay } from './overlay.ts';
 
 function createHarness(terminalRows = 40) {
   const renderMarkdown = vi.fn(async (markdown: string) =>
@@ -48,7 +48,7 @@ function createHarness(terminalRows = 40) {
   };
 }
 
-describe('istack-progress terminal overlay', () => {
+describe('istack-status terminal overlay', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -62,7 +62,7 @@ describe('istack-progress terminal overlay', () => {
       theme,
     } = createHarness();
     const abortController = new AbortController();
-    const overlay = showProgressOverlay(
+    const overlay = showStatusOverlay(
       ctx as never,
       'checkout flow',
       abortController,
@@ -81,7 +81,7 @@ describe('istack-progress terminal overlay', () => {
       theme,
       abortController.signal,
     );
-    expect(rendered).toContain('◆ istack-progress');
+    expect(rendered).toContain('◆ istack-status');
     expect(rendered).toContain('· checkout flow');
     expect(rendered).not.toContain('```');
     expect(rendered).toContain('PAY-1477');
@@ -89,13 +89,13 @@ describe('istack-progress terminal overlay', () => {
     expect(rendered).toContain('Merge and deploy remain');
     expect(rendered).toContain('delivery is not.');
     expect(rendered).not.toContain('\u001b[3m');
-    expect(theme.fg).toHaveBeenCalledWith('accent', expect.stringContaining('istack-progress'));
+    expect(theme.fg).toHaveBeenCalledWith('accent', expect.stringContaining('istack-status'));
     expect(requestRender).toHaveBeenCalled();
   });
 
   it('renders every row as an opaque, fully bordered panel on the neutral surface', async () => {
     const { ctx, getPanel, renderMarkdown, theme } = createHarness();
-    const overlay = showProgressOverlay(
+    const overlay = showStatusOverlay(
       ctx as never,
       '',
       new AbortController(),
@@ -120,7 +120,7 @@ describe('istack-progress terminal overlay', () => {
   it('animates a spinner while the report is pending and stops it once the answer lands', async () => {
     vi.useFakeTimers();
     const { ctx, getPanel, renderMarkdown, requestRender } = createHarness();
-    const overlay = showProgressOverlay(
+    const overlay = showStatusOverlay(
       ctx as never,
       '',
       new AbortController(),
@@ -150,7 +150,7 @@ describe('istack-progress terminal overlay', () => {
       renderMarkdown,
       requestRender,
     } = createHarness(10);
-    const overlay = showProgressOverlay(
+    const overlay = showStatusOverlay(
       ctx as never,
       '',
       new AbortController(),
@@ -194,7 +194,7 @@ describe('istack-progress terminal overlay', () => {
 
   it('jumps between sections, names the current one, and runs the open and copy actions', async () => {
     const { actions, ctx, getPanel, renderMarkdown, theme } = createHarness(12);
-    const overlay = showProgressOverlay(
+    const overlay = showStatusOverlay(
       ctx as never,
       'focus',
       new AbortController(),
@@ -251,7 +251,7 @@ describe('istack-progress terminal overlay', () => {
     const [rows, openTheme, title] = actions.open.mock.calls[0] as unknown as [string[], unknown, string];
     expect(rows[0]).toMatch(/^╭/);
     expect(openTheme).toBe(theme);
-    expect(title).toBe('istack-progress · focus');
+    expect(title).toBe('istack-status · focus');
   });
 
   it('matches Markdown headings to rendered rows and skips fenced code', () => {
@@ -269,7 +269,7 @@ describe('istack-progress terminal overlay', () => {
   it('dismisses and aborts only the side report on Escape', () => {
     const { close, ctx, getPanel, renderMarkdown } = createHarness();
     const abortController = new AbortController();
-    showProgressOverlay(
+    showStatusOverlay(
       ctx as never,
       '',
       abortController,

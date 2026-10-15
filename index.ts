@@ -3,7 +3,7 @@ import type {
   ExtensionCommandContext,
 } from '@earendil-works/pi-coding-agent';
 import type { RenderMarkdown } from './glow.js';
-import { showProgressOverlay } from './overlay.js';
+import { showStatusOverlay } from './overlay.js';
 import {
   generateWhereReport,
   runPiSideProcess,
@@ -11,7 +11,7 @@ import {
   type RunSideProcess,
 } from './report.js';
 
-const COMMAND_NAME = 'istack-progress';
+const COMMAND_NAME = 'istack-status';
 const SHOW_ME_SKILL_NAME = 'show-me';
 
 function showMeSkillPath(ctx: ExtensionCommandContext): string {
@@ -20,20 +20,20 @@ function showMeSkillPath(ctx: ExtensionCommandContext): string {
   );
   if (!skill) {
     throw new Error(
-      '/istack-progress requires the show-me skill to be available in this session.',
+      '/istack-status requires the show-me skill to be available in this session.',
     );
   }
   return skill.filePath;
 }
 
-type ProgressDependencies = {
+type StatusDependencies = {
   renderMarkdown?: RenderMarkdown;
   runSideProcess?: RunSideProcess;
 };
 
-export function registerProgress(
+export function registerStatus(
   pi: ExtensionAPI,
-  dependencies: ProgressDependencies = {},
+  dependencies: StatusDependencies = {},
 ): void {
   const runSideProcess = dependencies.runSideProcess ?? runPiSideProcess;
   pi.registerCommand(COMMAND_NAME, {
@@ -42,13 +42,13 @@ export function registerProgress(
     handler: async (args, ctx) => {
       if (ctx.mode !== 'tui') {
         ctx.ui.notify(
-          '/istack-progress requires interactive terminal mode.',
+          '/istack-status requires interactive terminal mode.',
           'error',
         );
         return;
       }
       if (!ctx.model) {
-        ctx.ui.notify('/istack-progress requires an active model.', 'error');
+        ctx.ui.notify('/istack-status requires an active model.', 'error');
         return;
       }
 
@@ -67,7 +67,7 @@ export function registerProgress(
       }
 
       const abortController = new AbortController();
-      const overlay = showProgressOverlay(
+      const overlay = showStatusOverlay(
         ctx,
         focus,
         abortController,
@@ -102,6 +102,6 @@ export function registerProgress(
   });
 }
 
-export default function progressExtension(pi: ExtensionAPI): void {
-  registerProgress(pi);
+export default function statusExtension(pi: ExtensionAPI): void {
+  registerStatus(pi);
 }

@@ -280,7 +280,7 @@ export type GlowRenderOptions = {
 };
 
 async function writeStyleFile(style: Record<string, unknown>): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'istack-progress-'));
+  const directory = await mkdtemp(join(tmpdir(), 'istack-status-'));
   const path = join(directory, 'style.json');
   await writeFile(path, JSON.stringify(style), 'utf8');
   return path;

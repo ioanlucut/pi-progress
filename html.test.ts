@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ansiLineToHtml, renderHtmlPage } from './html.ts';
 
-describe('istack-progress HTML rendering', () => {
+describe('istack-status HTML rendering', () => {
   it('turns SGR runs into styled spans and escapes the text', () => {
     const html = ansiLineToHtml(
       '\u001b[38;2;1;2;3;1mHead\u001b[0m <b> \u001b[3;4mem\u001b[23m\u001b[48;5;196mbg\u001b[49m \u001b[31mred\u001b[39m',
@@ -23,10 +23,10 @@ describe('istack-progress HTML rendering', () => {
       background: { b: 75, g: 57, r: 38 },
       foreground: { b: 247, g: 237, r: 225 },
       rows: ['one', '\u001b[1mtwo\u001b[22m'],
-      title: 'istack-progress · test',
+      title: 'istack-status · test',
     });
 
-    expect(page).toContain('<title>istack-progress · test</title>');
+    expect(page).toContain('<title>istack-status · test</title>');
     expect(page).toContain('background:rgb(38 57 75)');
     expect(page).toContain('"MonoLisaCode"');
     expect(page).toContain('<pre>one\n<span style="font-weight:700">two</span></pre>');

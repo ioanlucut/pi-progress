@@ -20,7 +20,7 @@ import {
 const temporaryDirectories: string[] = [];
 
 async function createTemporaryDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'istack-progress-'));
+  const directory = await mkdtemp(join(tmpdir(), 'istack-status-'));
   temporaryDirectories.push(directory);
   return directory;
 }
@@ -50,7 +50,7 @@ afterEach(async () => {
   );
 });
 
-describe('istack-progress report context', () => {
+describe('istack-status report context', () => {
   it('gives show-me status evidence without prescribing its output format', () => {
     const request = buildReportRequest(
       {
@@ -89,7 +89,7 @@ describe('istack-progress report context', () => {
     expect(request).toContain('BEGIN-');
     expect(request).toContain('-LATEST');
     expect(request).toContain(
-      'conversation context trimmed by /istack-progress',
+      'conversation context trimmed by /istack-status',
     );
   });
 
@@ -193,7 +193,7 @@ describe('istack-progress report context', () => {
   });
 });
 
-describe('istack-progress report generation', () => {
+describe('istack-status report generation', () => {
   it('runs an ephemeral Pi child with the exact show-me skill and no tools', async () => {
     const cwd = await createTemporaryDirectory();
     const runSideProcess = vi.fn().mockResolvedValue({
