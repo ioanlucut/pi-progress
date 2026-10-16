@@ -89,11 +89,12 @@ export function findSections(markdown: string, renderedLines: string[]): Section
  * the section on screen. Body typography comes from Glow and the theme; the panel adds padding.
  */
 export class StatusPanel implements Component, StatusOverlayController {
-  private readonly backgroundAnsi: string;
+  private backgroundAnsi: string;
   private answerLines: string[] = [];
-  private markdown = '';
+  private markdown: string | undefined;
   private sections: Section[] = [];
   private contentWidth = 80;
+  private renderVersion = 0;
   private lastWidth = 80;
   private error = '';
   private notice = '';
@@ -121,27 +122,48 @@ export class StatusPanel implements Component, StatusOverlayController {
   }
 
   async setAnswer(text: string): Promise<void> {
-    const lines = await this.renderMarkdown(
-      text,
-      this.contentWidth,
-      this.theme,
-      this.abortController.signal,
-    );
     if (this.abortController.signal.aborted) return;
-
-    this.stopSpinner();
-    this.mode = 'answer';
     this.markdown = text;
-    this.answerLines = lines;
-    // Body rows carry one blank row above the report, so section rows shift by one.
-    this.sections = findSections(text, lines).map((section) => ({ ...section, row: section.row + 1 }));
     this.scrollOffset = 0;
-    this.tui.requestRender();
+    await this.refreshAnswer();
+  }
+
+  /** Only the newest render may publish; a resize during initial rendering retries at the latest width. */
+  private async refreshAnswer(): Promise<void> {
+    const text = this.markdown;
+    if (text === undefined) return;
+    const version = ++this.renderVersion;
+    const isCurrent = () => version === this.renderVersion && !this.abortController.signal.aborted;
+    // render() may schedule this work, but never invokes the Markdown renderer on its synchronous path.
+    await Promise.resolve();
+    while (isCurrent()) {
+      const width = this.contentWidth;
+      try {
+        const lines = await this.renderMarkdown(text, width, this.theme, this.abortController.signal);
+        if (!isCurrent()) return;
+        if (width !== this.contentWidth) continue;
+        this.stopSpinner();
+        this.mode = 'answer';
+        this.answerLines = lines;
+        // Body rows carry one blank row above the report, so section rows shift by one.
+        this.sections = findSections(text, lines).map((section) => ({ ...section, row: section.row + 1 }));
+        this.tui.requestRender();
+        return;
+      } catch (error) {
+        if (!isCurrent()) return;
+        if (width !== this.contentWidth) continue;
+        this.setError(error instanceof Error ? error.message : String(error));
+        return;
+      }
+    }
   }
 
   setError(message: string): void {
+    if (this.abortController.signal.aborted) return;
+    ++this.renderVersion;
     this.stopSpinner();
     this.mode = 'error';
+    this.markdown = undefined;
     this.error = message;
     this.scrollOffset = 0;
     this.tui.requestRender();
@@ -191,7 +213,7 @@ export class StatusPanel implements Component, StatusOverlayController {
       return;
     }
     if (data === 'y') {
-      void this.runAction('Markdown copied', () => this.actions.copy(this.markdown));
+      void this.runAction('Markdown copied', () => this.actions.copy(this.markdown ?? ''));
     }
   }
 
@@ -212,7 +234,10 @@ export class StatusPanel implements Component, StatusOverlayController {
       1,
       width - 2 - (this.padding(width) * 2),
     );
-    this.contentWidth = contentWidth;
+    if (this.contentWidth !== contentWidth) {
+      this.contentWidth = contentWidth;
+      if (this.mode === 'answer') void this.refreshAnswer();
+    }
     const body = this.renderBody(contentWidth);
     this.visibleBodyRows = Math.max(1, maxRows - FIXED_FRAME_ROWS);
     const overflow = Math.max(0, body.length - this.visibleBodyRows);
@@ -231,7 +256,12 @@ export class StatusPanel implements Component, StatusOverlayController {
   }
 
   invalidate(): void {
-    // Glow returns complete ANSI lines, so there is no local renderer cache.
+    if (this.abortController.signal.aborted) return;
+    this.backgroundAnsi = extractBackgroundAnsi((text) =>
+      this.theme.bg('toolPendingBg', text)
+    );
+    // Glow's complete ANSI lines cache theme colors as well as layout, including in-flight output.
+    if (this.markdown !== undefined) void this.refreshAnswer();
   }
 
   private dismiss(): void {

@@ -1,14 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { findSections, showStatusOverlay } from './overlay.ts';
 
+function deferredLines() {
+  let resolve!: (lines: string[]) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<string[]>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
 function createHarness(terminalRows = 40) {
-  const renderMarkdown = vi.fn(async (markdown: string) =>
+  const renderMarkdown = vi.fn(async (markdown: string, _width: number) =>
     markdown.split('\n').filter((line) => !line.startsWith('```'))
   );
   let panel: {
     handleInput(data: string): void;
     handleMouse?(event: unknown): { handled?: boolean } | undefined;
     render(width: number): string[];
+    invalidate(): void;
   } | undefined;
   const close = vi.fn();
   const requestRender = vi.fn();
@@ -252,6 +260,170 @@ describe('istack-status terminal overlay', () => {
     expect(rows[0]).toMatch(/^╭/);
     expect(openTheme).toBe(theme);
     expect(title).toBe('istack-status · focus');
+  });
+
+  it('reflows at the new width, retains trailing text, and rebuilds section jumps', async () => {
+    const { ctx, getPanel, renderMarkdown } = createHarness(12);
+    const paragraph = 'word '.repeat(18) + 'TAIL';
+    renderMarkdown.mockImplementation(async (_markdown, width) => [
+      'Top', ...Array.from({ length: Math.ceil(paragraph.length / width) }, (_, i) =>
+        paragraph.slice(i * width, (i + 1) * width)),
+      'Next', ...Array.from({ length: 10 }, () => 'detail'),
+    ]);
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const panel = getPanel();
+    panel?.render(120);
+    await controller.setAnswer('# Top\n\n' + paragraph + '\n\n## Next');
+    panel?.render(56);
+    await vi.waitFor(() => expect(renderMarkdown).toHaveBeenLastCalledWith(
+      expect.any(String), 48, expect.any(Object), expect.any(AbortSignal),
+    ));
+    await vi.waitFor(() => expect(panel?.render(56).join('\n')).toContain('TAIL'));
+    panel?.handleInput('n');
+    const view = panel?.render(56) ?? [];
+    expect(view[1]).toContain('Next');
+    expect(view.join('\n')).toContain('2/2 Next');
+    panel?.render(120);
+    await vi.waitFor(() => expect(renderMarkdown.mock.calls.at(-1)?.[1]).toBe(112));
+    const calls = renderMarkdown.mock.calls.length;
+    panel?.render(120);
+    expect(renderMarkdown).toHaveBeenCalledTimes(calls);
+  });
+
+  it('uses the latest width when resized during the initial render', async () => {
+    const { ctx, getPanel, renderMarkdown } = createHarness();
+    const initial = deferredLines();
+    renderMarkdown.mockImplementationOnce(() => initial.promise);
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const answer = controller.setAnswer('latest width');
+    await vi.waitFor(() => expect(renderMarkdown).toHaveBeenCalledOnce());
+    getPanel()?.render(56);
+    initial.resolve(['obsolete width']);
+    await answer;
+    await vi.waitFor(() => expect(renderMarkdown.mock.calls.at(-1)?.[1]).toBe(48));
+    expect(getPanel()?.render(56).join('\n')).toContain('latest width');
+  });
+
+  it.each([
+    ['answer', 'resolve'], ['error', 'resolve'], ['dismissal', 'resolve'],
+    ['answer', 'reject'], ['error', 'reject'], ['dismissal', 'reject'],
+  ] as const)('ignores stale render completion after %s (%s)', async (replacement, outcome) => {
+    const { ctx, getPanel, renderMarkdown, requestRender } = createHarness();
+    const stale = deferredLines();
+    renderMarkdown.mockImplementationOnce(() => stale.promise);
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const pending = controller.setAnswer('old');
+    await vi.waitFor(() => expect(renderMarkdown).toHaveBeenCalledOnce());
+    if (replacement === 'answer') await controller.setAnswer('new');
+    if (replacement === 'error') controller.setError('failure');
+    if (replacement === 'dismissal') getPanel()?.handleInput('\u001b');
+    const calls = requestRender.mock.calls.length;
+    if (outcome === 'resolve') stale.resolve(['STALE']);
+    else stale.reject(new Error('obsolete failure'));
+    await pending;
+    expect(requestRender).toHaveBeenCalledTimes(calls);
+    expect(getPanel()?.render(80).join('\n')).not.toContain('STALE');
+  });
+
+  it('defers resize work and ignores an older width finishing after the latest width', async () => {
+    const { ctx, getPanel, renderMarkdown } = createHarness();
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const panel = getPanel();
+    panel?.render(80);
+    await controller.setAnswer('report');
+    const narrow = deferredLines();
+    const wide = deferredLines();
+    renderMarkdown.mockImplementationOnce(() => narrow.promise).mockImplementationOnce(() => wide.promise);
+    panel?.render(56);
+    expect(renderMarkdown).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(renderMarkdown).toHaveBeenCalledTimes(2));
+    panel?.render(120);
+    await vi.waitFor(() => expect(renderMarkdown).toHaveBeenCalledTimes(3));
+    wide.resolve(['LATEST']);
+    await vi.waitFor(() => expect(panel?.render(120).join('\n')).toContain('LATEST'));
+    narrow.resolve(['STALE']);
+    await Promise.resolve();
+    expect(panel?.render(120).join('\n')).toContain('LATEST');
+    expect(renderMarkdown).toHaveBeenCalledTimes(3);
+  });
+
+  it('rebuilds cached Markdown colors and the preserved background on invalidation at the same width', async () => {
+    const { ctx, getPanel, renderMarkdown, theme } = createHarness();
+    theme.getFgAnsi.mockReturnValue('\u001b[31m');
+    theme.bg.mockImplementation((_token, text) => '\u001b[41m' + text + '\u001b[49m');
+    renderMarkdown.mockImplementation(async () => [theme.getFgAnsi() + 'report\u001b[0m']);
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const panel = getPanel();
+    panel?.render(80);
+    await controller.setAnswer('report');
+    expect(panel?.render(80).join('\n')).toContain('\u001b[31mreport');
+
+    theme.getFgAnsi.mockReturnValue('\u001b[32m');
+    theme.bg.mockImplementation((_token, text) => '\u001b[42m' + text + '\u001b[49m');
+    panel?.invalidate();
+
+    await vi.waitFor(() => expect(panel?.render(80).join('\n')).toContain('\u001b[32mreport\u001b[0m\u001b[42m'));
+    expect(renderMarkdown).toHaveBeenCalledTimes(2);
+    expect(panel?.render(80).join('\n')).not.toContain('\u001b[41m');
+  });
+
+  it('invalidates a render still in flight without letting its old theme output publish', async () => {
+    const { ctx, getPanel, renderMarkdown } = createHarness();
+    const old = deferredLines();
+    renderMarkdown.mockImplementationOnce(() => old.promise);
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const panel = getPanel();
+    panel?.render(80);
+    const pending = controller.setAnswer('current theme');
+    await vi.waitFor(() => expect(renderMarkdown).toHaveBeenCalledOnce());
+    panel?.invalidate();
+    await vi.waitFor(() => expect(panel?.render(80).join('\n')).toContain('current theme'));
+    old.resolve(['old theme']);
+    await pending;
+    expect(panel?.render(80).join('\n')).not.toContain('old theme');
+  });
+
+  it.each(['pending', 'error', 'dismissal'] as const)('does not resurrect a report on invalidation after %s', async (state) => {
+    const { ctx, getPanel, renderMarkdown } = createHarness();
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    if (state !== 'pending') await controller.setAnswer('report');
+    if (state === 'error') controller.setError('failure');
+    if (state === 'dismissal') getPanel()?.handleInput('\u001b');
+    const calls = renderMarkdown.mock.calls.length;
+    getPanel()?.invalidate();
+    await Promise.resolve();
+    expect(renderMarkdown).toHaveBeenCalledTimes(calls);
+  });
+
+  it.each([[1, 0, 2], [2, 0, 1]])('keeps the newest of three answer replacements with completion order %j', async (...order) => {
+    const { actions, ctx, getPanel, renderMarkdown } = createHarness();
+    const renders = [deferredLines(), deferredLines(), deferredLines()];
+    renders.forEach((render) => renderMarkdown.mockImplementationOnce(() => render.promise));
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown, actions).controllerReady;
+    getPanel()?.render(80);
+    const answers: Promise<void>[] = [];
+    for (const text of ['first', 'second', 'newest']) {
+      answers.push(controller.setAnswer(text));
+      await Promise.resolve();
+    }
+    for (const index of order) {
+      renders[index].resolve([index === 2 ? 'newest' : 'OBSOLETE']);
+      await answers[index];
+      expect(getPanel()?.render(80).join('\n')).not.toContain('OBSOLETE');
+    }
+    expect(getPanel()?.render(80).join('\n')).toContain('newest');
+    getPanel()?.handleInput('y');
+    await vi.waitFor(() => expect(actions.copy).toHaveBeenCalledWith('newest'));
+  });
+
+  it('contains resize-render failures instead of rejecting in the background', async () => {
+    const { ctx, getPanel, renderMarkdown } = createHarness();
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    getPanel()?.render(80);
+    await controller.setAnswer('report');
+    renderMarkdown.mockRejectedValueOnce(new Error('Glow failed'));
+    getPanel()?.render(56);
+    await vi.waitFor(() => expect(getPanel()?.render(56).join('\n')).toContain('Glow failed'));
   });
 
   it('matches Markdown headings to rendered rows and skips fenced code', () => {
