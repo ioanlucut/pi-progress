@@ -311,12 +311,14 @@ export function buildReportRequest(
     '<conversation>',
     '</conversation>',
   ].join('\n');
-  const conversationBudget = Math.max(0, maxInputChars - fixedContent.length);
+  if (fixedContent.length + 1 > maxInputChars) {
+    throw new Error('The requested focus leaves no safe input budget for /istack-status.');
+  }
+  const conversationBudget = Math.max(0, maxInputChars - fixedContent.length - 1);
   const conversation = trimConversation(input.conversation, conversationBudget);
-  return fixedContent.replace(
-    '<conversation>\n</conversation>',
-    `<conversation>\n${conversation}\n</conversation>`,
-  );
+  // Evidence can contain the same markers, so fill the trailing placeholder by position.
+  const insertAt = fixedContent.length - '\n</conversation>'.length;
+  return `${fixedContent.slice(0, insertAt)}\n${conversation}${fixedContent.slice(insertAt)}`;
 }
 
 export function buildSideProcessArguments(
@@ -375,14 +377,16 @@ export async function runPiSideProcess(
       child.kill('SIGTERM');
       finish(new DOMException('The side report was cancelled.', 'AbortError'));
     };
-    const appendOutput = (current: string, chunk: Buffer | string): string =>
-      boundedText(current + chunk.toString(), MAX_SIDE_OUTPUT_CHARS);
+    const appendOutput = (current: string, chunk: string): string =>
+      boundedText(current + chunk, MAX_SIDE_OUTPUT_CHARS);
 
     request.signal.addEventListener('abort', abort, { once: true });
-    child.stdout.on('data', (chunk: Buffer | string) => {
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
       stdout = appendOutput(stdout, chunk);
     });
-    child.stderr.on('data', (chunk: Buffer | string) => {
+    child.stderr.on('data', (chunk: string) => {
       stderr = appendOutput(stderr, chunk);
     });
     child.on('error', (error) => finish(error));

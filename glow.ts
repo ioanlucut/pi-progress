@@ -7,6 +7,7 @@ import type {
   ThemeColor,
 } from '@earendil-works/pi-coding-agent';
 import { wrapTextWithAnsi } from '@earendil-works/pi-tui';
+import { terminalText } from '../_shared/terminal.js';
 
 export type GlowStyle = 'dark' | 'light';
 
@@ -265,8 +266,8 @@ export function renderMarkdownPlain(
   theme: ReportTheme,
   reason: string,
 ): string[] {
-  const notice = `${theme.getFgAnsi('mdQuote')}▏ Glow unavailable (${reason}); showing raw Markdown.\u001b[39m`;
-  const body = markdown.split('\n').flatMap((line) =>
+  const notice = `${theme.getFgAnsi('mdQuote')}▏ Glow unavailable (${terminalText(reason)}); showing raw Markdown.\u001b[39m`;
+  const body = terminalText(markdown).split('\n').flatMap((line) =>
     wrapTextWithAnsi(line || ' ', width)
   );
   return [...wrapTextWithAnsi(notice, width), ' ', ...body];
@@ -325,7 +326,7 @@ export async function renderMarkdownWithGlow(
         '--width',
         String(width),
       ],
-      markdown,
+      terminalText(markdown),
       signal,
     );
     if (result.code !== 0) {

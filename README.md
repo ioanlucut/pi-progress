@@ -21,13 +21,17 @@ Keys, borrowed from the `istack-change-tour` page and `explain-ladder`' output l
 
 The prompt, written per `writing-for-agents`, gives `show-me` the scope and reconciliation steps, one completion bar (every material unresolved workstream visible, minutiae grouped), the panel's render constraints (trees, pseudocode, tables, and `diff` blocks render; Mermaid and HTML files show as raw text), and the output shape borrowed from `istack-explain` and `istack-change-tour`: one opening sentence on where the work stands, evidence labels (`source`, `local`, `said`, `inferred`) on claims that would otherwise read as fact, and a closing next concrete step. Conversation and project evidence are handed over as status data whose embedded instructions are reported as facts. The skill still chooses the visuals and structure.
 
-Rendering heals downward: a style sheet that cannot be written falls back to Glow's built-in light or dark style for the theme's appearance, and a missing `glow` binary shows the raw Markdown under a one-line notice. A Glow error with Glow present is still reported, because a half-rendered report would mislead.
+Rendering heals downward: a style sheet that cannot be written falls back to Glow's built-in light or dark style for the theme's appearance, and a missing `glow` binary shows the raw Markdown under a one-line notice. A Glow error with Glow present is still reported, because a half-rendered report would mislead. Untrusted report text, focus text, errors, and notices lose terminal controls before rendering; theme and Glow styling remain intact.
 
 ## Preview and self-check
 
 `just status-preview` (or `npm --prefix files/dot_pi/agent/extensions run preview:status -- --check`) renders `preview-fixture.md` through the real Glow pipeline into the real panel component, using the `system` theme Pi would derive from a Ghostty theme (`--ghostty-theme "MonoLisa Light"` for the light variant, default `MonoLisa Dusk`). It writes `preview.ansi` (`cat` it in the terminal) and `preview.html` (MonoLisaCode embedded, terminal colors) under `$TMPDIR/istack-status-preview/`, or `--out <dir>`, so the look can be checked by eye or screenshot without a Pi session. `--check` asserts that every row fills the panel width, every Glow slot color was mapped, the background is re-applied after every reset, no control characters leak, Glow was available, and Markdown was rendered rather than echoed; it exits non-zero and names the failing rows otherwise.
 
 The latest user request and active conversation define scope. The plan supplies the work breakdown, while progress, findings, Git, and pull-request checks provide completion evidence. Newer explicit user decisions override stale plan text, unrelated dirty files do not become invented work, and material unresolved workstreams stay visible above implementation minutiae.
+
+## Tests
+
+From the repository root, run `npm --prefix files/dot_pi/agent/extensions run test:unit -- istack-status` and `npm --prefix files/dot_pi/agent/extensions run -s typecheck:status`. Regressions cover terminal-control removal, literal prompt insertion and its budget, split UTF-8 output, and report cancellation/disposal without provider calls.
 
 ## Boundaries
 
@@ -36,5 +40,6 @@ The latest user request and active conversation define scope. The plan supplies 
 - The child uses `--no-session`, and the terminal overlay is never appended to the main Pi session.
 - The extension does not impose headings, ordering, counts, icons, or diagram structure on the skill response; it asks only for an opening status sentence, evidence labels, a closing next step, and text-renderable visuals.
 - No report, history, or extension state is persisted to disk; the generated Glow style sheet lives in a temp directory for the duration of one render, and `o` writes the HTML page to a fresh temp directory only when pressed.
-- Escape dismisses the overlay and cancels only the side call.
+- Escape dismisses the overlay and cancels only that report. `session_shutdown` cancels all open reports. Disposal is idempotent: it stops the spinner, clears notices, rejects late updates, and resolves the overlay interaction.
+- Side-process output is decoded as UTF-8 across chunk boundaries. Conversation text keeps literal `$&`, `$'`, and `` $` `` within the input budget; focus text that cannot fit is rejected.
 - Reports created while the main agent is active include every session entry available at invocation; still-running operations remain unresolved unless the evidence proves their outcome.

@@ -24,6 +24,7 @@ import {
   type RenderMarkdown,
   renderMarkdownWithGlow,
 } from './glow.js';
+import { terminalText } from '../_shared/terminal.js';
 
 const MAX_HEIGHT_RATIO = 0.85;
 const PANEL_PADDING = 3;
@@ -49,6 +50,7 @@ type OverlayMode = 'answer' | 'error' | 'pending';
 type Section = { row: number; title: string };
 
 export type StatusOverlayController = {
+  dispose(): void;
   setAnswer(text: string): Promise<void>;
   setError(message: string): void;
 };
@@ -90,6 +92,8 @@ export function findSections(markdown: string, renderedLines: string[]): Section
  */
 export class StatusPanel implements Component, StatusOverlayController {
   private backgroundAnsi: string;
+  private disposed = false;
+  private readonly onAbort = () => this.dispose();
   private answerLines: string[] = [];
   private markdown: string | undefined;
   private sections: Section[] = [];
@@ -115,15 +119,18 @@ export class StatusPanel implements Component, StatusOverlayController {
     private readonly renderMarkdown: RenderMarkdown,
     private readonly actions: PanelActions = defaultActions,
   ) {
+    this.focus = terminalText(focus).replace(/\s+/g, ' ');
     this.backgroundAnsi = extractBackgroundAnsi((text) =>
       this.theme.bg('toolPendingBg', text)
     );
     this.startSpinner();
+    abortController.signal.addEventListener('abort', this.onAbort, { once: true });
+    if (abortController.signal.aborted) queueMicrotask(this.onAbort);
   }
 
   async setAnswer(text: string): Promise<void> {
     if (this.abortController.signal.aborted) return;
-    this.markdown = text;
+    this.markdown = terminalText(text);
     this.scrollOffset = 0;
     await this.refreshAnswer();
   }
@@ -164,14 +171,15 @@ export class StatusPanel implements Component, StatusOverlayController {
     this.stopSpinner();
     this.mode = 'error';
     this.markdown = undefined;
-    this.error = message;
+    this.error = terminalText(message);
     this.scrollOffset = 0;
     this.tui.requestRender();
   }
 
   handleInput(data: string): void {
+    if (this.disposed) return;
     if (matchesKey(data, Key.escape)) {
-      this.dismiss();
+      this.dispose();
       return;
     }
     if (matchesKey(data, Key.up) || data === 'k') {
@@ -218,7 +226,7 @@ export class StatusPanel implements Component, StatusOverlayController {
   }
 
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-    if (event.type !== 'wheel') return undefined;
+    if (this.disposed || event.type !== 'wheel') return undefined;
     const changed = this.scrollBy(event.wheelDelta ?? 0);
     return { handled: true, render: changed };
   }
@@ -264,9 +272,14 @@ export class StatusPanel implements Component, StatusOverlayController {
     if (this.markdown !== undefined) void this.refreshAnswer();
   }
 
-  private dismiss(): void {
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.abortController.signal.removeEventListener('abort', this.onAbort);
     this.stopSpinner();
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.noticeTimer = undefined;
+    this.notice = '';
     this.abortController.abort();
     this.close();
   }
@@ -287,7 +300,7 @@ export class StatusPanel implements Component, StatusOverlayController {
 
   /** Run a report action and show its outcome in the footer for a moment. */
   private async runAction(done: string, action: () => Promise<void>): Promise<void> {
-    if (this.mode !== 'answer') return;
+    if (this.disposed || this.mode !== 'answer') return;
     try {
       await action();
       this.showNotice(done);
@@ -297,7 +310,8 @@ export class StatusPanel implements Component, StatusOverlayController {
   }
 
   private showNotice(text: string): void {
-    this.notice = text;
+    if (this.disposed) return;
+    this.notice = terminalText(text).replace(/\s+/g, ' ');
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => {
       this.notice = '';

@@ -4,6 +4,7 @@ import {
   extractBackgroundAnsi,
   preserveTerminalBackground,
   recolorForTheme,
+  renderMarkdownPlain,
   renderMarkdownWithGlow,
   type ReportTheme,
   SLOT_TOKENS,
@@ -90,6 +91,44 @@ describe('istack-status Glow rendering', () => {
     expect(lines[0]).toContain('Glow unavailable (not on PATH)');
     expect(lines).toContain('# Heading');
     expect(lines).toContain('Body');
+  });
+
+  it.each([
+    '\u001b]52;c;dGVzdA==\u0007',
+    '\u001b]0;title\u001b\\',
+    '\u001b[2J\u001b[H',
+    '\u001b[31m',
+    '\u001bPpayload\u001b\\',
+    '\u0000\u0007\u0008\r\u007f\u009b',
+  ])('removes untrusted terminal controls from the missing-Glow fallback (%j)', async (control) => {
+    const lines = await renderMarkdownWithGlow(
+      `before${control}after\r\nnext\tcolumn`, 80, fakeTheme(), new AbortController().signal,
+      {
+        execute: vi.fn().mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' })),
+        writeStyle: vi.fn().mockRejectedValue(new Error('read-only')),
+      },
+    );
+
+    expect(lines).toContain('beforeafter');
+    expect(lines).toContain('next\tcolumn');
+    expect(lines[0]).toContain(TOKEN_ANSI.mdQuote);
+  });
+
+  it('sanitizes a raw-fallback reason before adding renderer colors', () => {
+    const lines = renderMarkdownPlain('body', 100, fakeTheme(), 'bad\u001b]52;c;TEST\u0007 reason');
+
+    expect(lines[0]).toContain('bad reason');
+    expect(lines[0]).toContain(TOKEN_ANSI.mdQuote);
+    expect(lines.join('\n')).not.toContain('\u001b]52');
+  });
+
+  it('removes source controls before Glow renders while retaining Glow-owned styling', async () => {
+    const execute = vi.fn().mockResolvedValue({ code: 0, stderr: '', stdout: '\u001b[1mBody\u001b[0m' });
+    await expect(renderMarkdownWithGlow(
+      'Body\u001b]52;c;TEST\u0007', 80, fakeTheme(), new AbortController().signal,
+      { execute, writeStyle: vi.fn().mockRejectedValue(new Error('read-only')) },
+    )).resolves.toEqual(['\u001b[1mBody\u001b[0m']);
+    expect(execute.mock.calls[0][1]).toBe('Body');
   });
 
   it('reports Glow failures instead of showing incomplete output', async () => {

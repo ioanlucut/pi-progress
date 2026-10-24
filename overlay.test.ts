@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderMarkdownWithGlow } from './glow.ts';
 import { findSections, showStatusOverlay } from './overlay.ts';
 
 function deferredLines() {
@@ -17,6 +18,7 @@ function createHarness(terminalRows = 40) {
     handleMouse?(event: unknown): { handled?: boolean } | undefined;
     render(width: number): string[];
     invalidate(): void;
+    dispose(): void;
   } | undefined;
   const close = vi.fn();
   const requestRender = vi.fn();
@@ -41,7 +43,7 @@ function createHarness(terminalRows = 40) {
           {},
           close,
         );
-        return new Promise<void>(() => {});
+        return new Promise<void>((resolve) => { close.mockImplementation(() => resolve()); });
       }),
     },
   };
@@ -436,6 +438,101 @@ describe('istack-status terminal overlay', () => {
       { row: 1, title: 'Top' },
       { row: 5, title: 'Next step' },
     ]);
+  });
+
+  it('keeps missing-Glow controls out of final panel rows while preserving renderer ANSI', async () => {
+    const { ctx, getPanel, theme } = createHarness();
+    theme.getFgAnsi.mockReturnValue('\u001b[36m');
+    const control = '\u001b]52;c;dGVzdA==\u0007';
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(),
+      (text, width, currentTheme, signal) => renderMarkdownWithGlow(text, width, currentTheme, signal, {
+        execute: vi.fn().mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' })),
+        writeStyle: vi.fn().mockRejectedValue(new Error('read-only')),
+      }),
+    ).controllerReady;
+    getPanel()?.render(100);
+    await controller.setAnswer(`before${control}after`);
+    const rows = getPanel()?.render(100).join('\n') ?? '';
+
+    expect(rows).toContain('beforeafter');
+    expect(rows).not.toContain(control);
+    expect(rows).toContain('\u001b[36m');
+    getPanel()?.dispose();
+  });
+
+  it('sanitizes focus, error, and action-error text without stripping theme ANSI', async () => {
+    const { actions, ctx, getPanel, renderMarkdown, theme } = createHarness();
+    const control = '\u001b]52;c;TEST\u0007\u001b[2J\u0008\u009b';
+    theme.fg.mockImplementation((_token, text) => `\u001b[36m${text}\u001b[39m`);
+    const controller = await showStatusOverlay(ctx as never, `focus${control} text`, new AbortController(), renderMarkdown, actions).controllerReady;
+    const panel = getPanel();
+    panel?.render(100);
+    controller.setError(`bad${control} error`);
+    const errorView = panel?.render(100).join('\n') ?? '';
+    expect(errorView).toContain('focus text');
+    expect(errorView).toContain('bad error');
+    expect(errorView).toContain('\u001b[36m');
+    expect(errorView).not.toContain(control);
+    expect(errorView).not.toContain('\u001b]52');
+
+    await controller.setAnswer(`## before${control}after`);
+    panel?.handleInput('o');
+    await vi.waitFor(() => expect(actions.open).toHaveBeenCalledOnce());
+    const openCall = actions.open.mock.calls[0] as unknown as [string[], unknown, string];
+    expect(openCall[2]).toBe('istack-status · focus text');
+    actions.copy.mockRejectedValueOnce(new Error(`copy${control} failed`));
+    panel?.handleInput('y');
+    await vi.waitFor(() => expect(panel?.render(100).join('\n')).toContain('copy failed'));
+    expect(panel?.render(100).join('\n')).not.toContain('\u001b]52');
+    expect(renderMarkdown).toHaveBeenCalledWith('## beforeafter', expect.any(Number), theme, expect.any(AbortSignal));
+    panel?.dispose();
+  });
+
+  it.each(['abort', 'dispose', 'escape'] as const)('closes idempotently and clears a pending spinner on %s', async (method) => {
+    vi.useFakeTimers();
+    const { close, ctx, getPanel, renderMarkdown, requestRender } = createHarness();
+    const abortController = new AbortController();
+    const overlay = showStatusOverlay(ctx as never, '', abortController, renderMarkdown);
+    const panel = getPanel();
+    if (method === 'abort') abortController.abort();
+    if (method === 'dispose') panel?.dispose();
+    if (method === 'escape') panel?.handleInput('\u001b');
+    const closed = vi.fn();
+    void overlay.closed.then(closed);
+    await Promise.resolve();
+
+    expect(closed).toHaveBeenCalledOnce();
+    expect(abortController.signal.aborted).toBe(true);
+    panel?.dispose();
+    panel?.handleInput('\u001b');
+    expect(close).toHaveBeenCalledOnce();
+    const renders = requestRender.mock.calls.length;
+    vi.advanceTimersByTime(5_000);
+    expect(requestRender).toHaveBeenCalledTimes(renders);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('clears notices and prevents late action completion from scheduling more notices after disposal', async () => {
+    vi.useFakeTimers();
+    const { actions, ctx, getPanel, renderMarkdown, requestRender } = createHarness();
+    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown, actions).controllerReady;
+    getPanel()?.render(80);
+    await controller.setAnswer('report');
+    getPanel()?.handleInput('y');
+    await Promise.resolve();
+    expect(vi.getTimerCount()).toBe(1);
+    const late = deferredLines();
+    actions.open.mockImplementationOnce(async () => { await late.promise; });
+    getPanel()?.handleInput('o');
+    getPanel()?.dispose();
+    const renders = requestRender.mock.calls.length;
+    late.reject(new Error('late failure'));
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.advanceTimersByTime(5_000);
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(requestRender).toHaveBeenCalledTimes(renders);
   });
 
   it('dismisses and aborts only the side report on Escape', () => {

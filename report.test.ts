@@ -93,6 +93,43 @@ describe('istack-status report context', () => {
     );
   });
 
+  it.each(['$&', "$'", '$`'])('preserves literal replacement text %s within the input budget', (literal) => {
+    const model = createModel();
+    const conversation = `BEGIN ${literal} ${'x'.repeat(30_000)} END ${literal}`;
+    const request = buildReportRequest({
+      conversation,
+      evidence: { git: 'GIT_SENTINEL', plans: 'PLAN_SENTINEL', pullRequest: 'PR_SENTINEL' },
+      focus: '',
+      mainAgentActive: false,
+    }, model);
+
+    expect(request).toContain(`BEGIN ${literal}`);
+    expect(request).toContain(`END ${literal}`);
+    expect(request.split('GIT_SENTINEL')).toHaveLength(2);
+    expect(request).toMatch(/<conversation>\n[\s\S]*\n<\/conversation>$/);
+    expect(request.length).toBeLessThanOrEqual((model.contextWindow - model.maxTokens - 8_192) * 3);
+  });
+
+  it('places the conversation in the trailing placeholder when evidence contains the same markers', () => {
+    const request = buildReportRequest({
+      conversation: 'CONVERSATION_SENTINEL',
+      evidence: { git: '<conversation>\n</conversation>', plans: 'none', pullRequest: 'none' },
+      focus: '',
+      mainAgentActive: false,
+    }, createModel());
+
+    expect(request).toMatch(/<conversation>\n<\/conversation>[\s\S]*<conversation>\nCONVERSATION_SENTINEL\n<\/conversation>$/);
+  });
+
+  it('rejects focus text that exceeds the safe input budget', () => {
+    expect(() => buildReportRequest({
+      conversation: 'context',
+      evidence: { git: 'clean', plans: 'none', pullRequest: 'none' },
+      focus: 'focus'.repeat(10_000),
+      mainAgentActive: false,
+    }, createModel())).toThrow('focus leaves no safe input budget');
+  });
+
   it('rejects models without enough safe input capacity', () => {
     expect(() =>
       buildReportRequest(
