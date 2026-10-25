@@ -1,0 +1,209 @@
+#!/bin/bash
+# Drive a real, isolated Pi in tmux to prove `/istack-status` end to end.
+# Read the SKILL.md beside this script first; every subcommand is documented there.
+#
+#   status-verify launch [--no-glow]   start Pi in a fixture repo on a private tmux server; --no-glow hides glow from PATH
+#   status-verify doctor               read-only: is the instance up, ours, and running the extension from this checkout?
+#   status-verify drive <feature>      report | navigation | actions | cancel | glow-fallback | all
+#   status-verify cleanup              stop the private tmux server, remove fixture and sessions; evidence stays
+#
+# Needs: pi, tmux, git, glow (except --no-glow), pbcopy/pbpaste, the show-me skill, and auth for $STATUS_VERIFY_MODEL.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+EXT=$(dirname "$HERE")
+RUN=${STATUS_VERIFY_RUN:-/tmp/istack-status-verify}
+[ -n "$RUN" ] && [ "$RUN" != / ] || { printf 'FAIL STATUS_VERIFY_RUN is empty or /\n' >&2; exit 1; }
+EVIDENCE=$RUN/evidence
+FIXTURE=$RUN/fixture
+# An extension-provided model on purpose: the child-process design could not load these.
+MODEL=${STATUS_VERIFY_MODEL:-claude-code/claude-haiku-5-5}
+ROWS=${STATUS_VERIFY_ROWS:-24}
+SESSION=status-verify
+PENDING='Reading the session, Git, and plan evidence'
+SEED='Reply with exactly the word NOTED. Context for this session: we are building the CSV export; the CSV parser is done and the CSV writer is not started.'
+
+# A private tmux server (own socket): never touches the person's tmux sessions
+t() { tmux -L istack-status-verify "$@"; }
+say() { printf '%s\n' "$*"; }
+die() { say "FAIL $*" >&2; exit 1; }
+screen() { t capture-pane -p -t "$SESSION"; }
+capture() { mkdir -p "$EVIDENCE"; t capture-pane -p -t "$SESSION" >"$EVIDENCE/$1.txt"; t capture-pane -p -e -t "$SESSION" >"$EVIDENCE/$1.ansi"; }
+# wait_for <seconds> <ERE>: poll the screen until it matches
+wait_for() { local end=$((SECONDS + $1)); while ((SECONDS < end)); do screen | grep -Eq "$2" && return 0; sleep 1; done; return 1; }
+send_line() { t send-keys -t "$SESSION" -l "$1"; sleep 1; t send-keys -t "$SESSION" Enter; }
+key() { t send-keys -t "$SESSION" "$@"; sleep 1; }
+panel_open() { screen | grep -q '◆ istack-status'; }
+session_lines() { cat "$RUN"/pi-sessions/*.jsonl 2>/dev/null | wc -l | tr -d ' '; }
+running() { t has-session -t "$SESSION" 2>/dev/null; }
+
+launch() {
+  running && die "session $SESSION already runs; status-verify cleanup first"
+  rm -rf "$FIXTURE" "${RUN:?}/pi-sessions" "${RUN:?}/bin" "$RUN/no-glow"
+  mkdir -p "$EVIDENCE" "$RUN/pi-sessions" "$FIXTURE/docs/csv-export" "$FIXTURE/src"
+  # Fixture repo: one commit, one dirty file, one current plan; the evidence /istack-status reads
+  git -C "$FIXTURE" init -q -b main
+  printf '# CSV export fixture\n' >"$FIXTURE/README.md"
+  printf 'export function parseCsv(text: string): string[][] {\n  return text.split("\\n").map((line) => line.split(","));\n}\n' >"$FIXTURE/src/parser.ts"
+  git -C "$FIXTURE" add -A
+  git -C "$FIXTURE" -c user.name=status-verify -c user.email=status-verify@example.invalid commit -q -m 'feat: CSV parser'
+  printf 'export function writeCsv(rows: string[][]): string {\n  throw new Error("TODO");\n}\n' >"$FIXTURE/src/writer.ts"
+  printf '# CSV export plan\n\n- [x] CSV parser\n- [ ] CSV writer\n- [ ] Document the export command\n' >"$FIXTURE/docs/csv-export/task_plan.md"
+  local path=$PATH
+  if [ "${1:-}" = --no-glow ]; then
+    # PATH without the directory that holds glow; keep the other tools from it reachable
+    local dir; dir=$(dirname "$(command -v glow)")
+    mkdir -p "$RUN/bin"
+    for tool in "$dir"/*; do [ "$(basename "$tool")" = glow ] || ln -s "$tool" "$RUN/bin/"; done
+    path=$RUN/bin:$(printf '%s' "$PATH" | tr ':' '\n' | grep -vx "$dir" | paste -sd: -)
+    touch "$RUN/no-glow"
+  fi
+  # No HERDR_* or PI_* of the calling agent leaks in: the probe must not report to the caller's Herdr pane
+  t new-session -d -s "$SESSION" -x 160 -y "$ROWS" -c "$FIXTURE" \
+    env -u HERDR_ENV -u HERDR_PANE_ID -u HERDR_TAB_ID -u HERDR_WORKSPACE_ID -u HERDR_SOCKET_PATH \
+    -u PI_SESSION_FILE -u PI_SESSION_ID -u PI_MODEL -u PI_PROVIDER -u PI_REASONING_LEVEL \
+    PATH="$path" pi --model "$MODEL" --session-dir "$RUN/pi-sessions"
+  local provider=${MODEL%%/*} id=${MODEL#*/}
+  wait_for 60 "\\($provider\\) $id" || { capture launch-failed; die "Pi did not show ($provider) $id; read $EVIDENCE/launch-failed.txt"; }
+  date +%s >"$RUN/started"
+  say "ready: Pi on tmux -L istack-status-verify session $SESSION, model $MODEL, fixture $FIXTURE$([ -f "$RUN/no-glow" ] && printf ', glow hidden')"
+}
+
+doctor() {
+  running || die "session $SESSION is not running (status-verify launch)"
+  [ -f "$RUN/started" ] || die "no $RUN/started: this session was not started by status-verify"
+  local loaded; loaded=$(readlink -f "$HOME/.pi/agent/extensions/istack-status")
+  [ "$loaded" = "$EXT" ] || die "Pi loads istack-status from $loaded, not this checkout ($EXT)"
+  [ -f "$HOME/.agents/skills/show-me/SKILL.md" ] || die "show-me skill missing at ~/.agents/skills/show-me; /istack-status refuses to run without it"
+  [ -f "$RUN/no-glow" ] || command -v glow >/dev/null || die "glow not on PATH (brew bundle installs it)"
+  local provider=${MODEL%%/*} id=${MODEL#*/}
+  screen | grep -Eq "\\($provider\\) $id" || die "Pi footer does not show ($provider) $id; capture the pane and relaunch"
+  say "ok: $SESSION up, extension from $EXT, pi $(pi --version 2>/dev/null), model $MODEL, panel $(panel_open && echo open || echo closed)$([ -f "$RUN/no-glow" ] && printf ', glow hidden')"
+}
+
+seed_conversation() {
+  [ -f "$RUN/seeded" ] && return 0
+  send_line "$SEED"
+  wait_for 120 '^[[:space:]]*NOTED\.?[[:space:]]*$' || { capture seed-failed; die "Pi did not answer NOTED; read $EVIDENCE/seed-failed.txt"; }
+  sleep 2
+  touch "$RUN/seeded"
+}
+
+# report: the main journey. Leaves the panel open for navigation and actions.
+report() {
+  seed_conversation
+  panel_open && key Escape
+  local before; before=$(session_lines)
+  send_line '/istack-status csv export'
+  wait_for 15 "$PENDING" && capture report-pending
+  local end=$((SECONDS + 240))
+  while ((SECONDS < end)); do
+    local now; now=$(screen)
+    if grep -q '✗ ' <<<"$now"; then capture report-error; die "report: panel shows an error; read $EVIDENCE/report-error.txt"; fi
+    if grep -q 'j/k scroll' <<<"$now" && ! grep -q "$PENDING" <<<"$now"; then break; fi
+    sleep 2
+  done
+  capture report-panel
+  local after; after=$(session_lines)
+  printf 'session jsonl lines before=%s after=%s\n' "$before" "$after" >"$EVIDENCE/report-session.txt"
+  grep -q "$PENDING" "$EVIDENCE/report-panel.txt" && die "report: still pending after 240 s"
+  grep -q '◆ istack-status · csv export' "$EVIDENCE/report-panel.txt" || die "report: title '◆ istack-status · csv export' missing"
+  grep -qi 'writer' "$EVIDENCE/report-panel.txt" || die "report: the open plan item (CSV writer) is not on screen"
+  [ "$before" = "$after" ] || die "report: the session grew from $before to $after lines; the report must stay out of the session"
+  say "PASS report"
+}
+
+ensure_panel() { if ! { panel_open && screen | grep -q 'j/k scroll'; }; then report >/dev/null; fi; }
+
+navigation() {
+  ensure_panel
+  screen | grep -Eq '[●·]{8}' || die "navigation: no scroll track; the report fits the panel (lower STATUS_VERIFY_ROWS and relaunch)"
+  key g; capture nav-top
+  key j; capture nav-down
+  cmp -s "$EVIDENCE/nav-top.txt" "$EVIDENCE/nav-down.txt" && die "navigation: j did not scroll"
+  key G; capture nav-end
+  grep -q '·······●' "$EVIDENCE/nav-end.txt" || die "navigation: G did not reach the end (track not ·······●)"
+  key g; capture nav-start
+  grep -q '●·······' "$EVIDENCE/nav-start.txt" || die "navigation: g did not return to the top (track not ●·······)"
+  key n; capture nav-section
+  if grep -Eq '[0-9]+/[0-9]+ [^ ]' "$EVIDENCE/nav-section.txt"; then
+    say "PASS navigation (j, g, G, n with section label)"
+  else
+    say "PASS navigation (j, g, G); SKIP n/p: the report has no Markdown headings"
+  fi
+}
+
+actions() {
+  ensure_panel
+  local saved=$RUN/clipboard-saved since=$RUN/actions-since
+  pbpaste >"$saved"; touch "$since"
+  key y
+  wait_for 5 'Markdown copied' || { capture actions-copy-failed; pbcopy <"$saved"; die "actions: no 'Markdown copied' notice"; }
+  capture actions-copied
+  pbpaste >"$EVIDENCE/clipboard.md"
+  pbcopy <"$saved"; rm -f "$saved"
+  [ -s "$EVIDENCE/clipboard.md" ] || die "actions: clipboard is empty after y"
+  grep -qi 'writer' "$EVIDENCE/clipboard.md" || die "actions: clipboard Markdown does not hold the report"
+  key o
+  wait_for 10 'Opened in the browser' || { capture actions-open-failed; die "actions: no 'Opened in the browser' notice"; }
+  capture actions-opened
+  # find exits 1 on unreadable temp dirs; that is not a failure here
+  local html; html=$({ find "${TMPDIR:-/tmp}" -maxdepth 2 -path '*istack-status-*/report.html' -newer "$since" 2>/dev/null || true; } | head -1)
+  [ -n "$html" ] || die "actions: no new istack-status-*/report.html under ${TMPDIR:-/tmp}"
+  dirname "$html" >>"$RUN/opened-dirs"
+  cp "$html" "$EVIDENCE/report.html"
+  grep -q 'istack-status' "$EVIDENCE/report.html" || die "actions: report.html has no istack-status title"
+  say "PASS actions (y copied $(wc -c <"$EVIDENCE/clipboard.md" | tr -d ' ') bytes, o wrote $html)"
+}
+
+cancel() {
+  seed_conversation
+  if panel_open; then key Escape; capture cancel-closed; panel_open && die "cancel: Escape did not close the answer panel"; fi
+  local before; before=$(session_lines)
+  send_line '/istack-status'
+  wait_for 15 "$PENDING" || { capture cancel-no-pending; die "cancel: never saw the pending spinner"; }
+  capture cancel-pending
+  key Escape; capture cancel-escaped
+  panel_open && die "cancel: Escape during pending did not close the panel"
+  sleep 15; capture cancel-late
+  panel_open && die "cancel: a cancelled report reopened the panel"
+  grep -q '✗ ' "$EVIDENCE/cancel-late.txt" && die "cancel: an error appeared after cancel"
+  [ "$before" = "$(session_lines)" ] || die "cancel: the session grew after a cancelled report"
+  say "PASS cancel (Escape closes the answer and the pending report; nothing comes back)"
+}
+
+glow_fallback() {
+  [ -f "$RUN/no-glow" ] || die "glow-fallback needs an instance without glow: cleanup, then launch --no-glow"
+  report >/dev/null
+  grep -q 'Glow unavailable' "$EVIDENCE/report-panel.txt" || die "glow-fallback: no 'Glow unavailable' notice"
+  cp "$EVIDENCE/report-panel.txt" "$EVIDENCE/glow-fallback-panel.txt"
+  say "PASS glow-fallback (raw Markdown under the notice)"
+}
+
+drive() {
+  running || die "session $SESSION is not running (status-verify launch)"
+  case "${1:-}" in
+    report) report ;;
+    navigation) navigation ;;
+    actions) actions ;;
+    cancel) cancel ;;
+    glow-fallback) glow_fallback ;;
+    all) report; navigation; actions; cancel ;;
+    *) die "drive <report|navigation|actions|cancel|glow-fallback|all>" ;;
+  esac
+}
+
+cleanup() {
+  [ -f "$RUN/clipboard-saved" ] && { pbcopy <"$RUN/clipboard-saved"; rm -f "$RUN/clipboard-saved"; }
+  t kill-server 2>/dev/null || true
+  if [ -f "$RUN/opened-dirs" ]; then
+    while read -r dir; do case $dir in *istack-status-*) rm -rf "$dir" ;; esac; done <"$RUN/opened-dirs"
+  fi
+  rm -rf "$FIXTURE" "${RUN:?}/pi-sessions" "${RUN:?}/bin" "$RUN/no-glow" "$RUN/started" "$RUN/seeded" "$RUN/actions-since" "$RUN/opened-dirs"
+  say "cleaned: tmux -L istack-status-verify stopped, fixture and Pi sessions removed; evidence kept in $EVIDENCE"
+}
+
+case "${1:-}" in
+  launch|doctor|drive|cleanup) "$1" "${@:2}" ;;
+  *) sed -n '2,10p' "$0"; exit 2 ;;
+esac

@@ -33,6 +33,10 @@ The latest user request and active conversation define scope. The plan supplies 
 
 From the repository root, run `npm --prefix files/dot_pi/agent/extensions run test:unit -- istack-status` and `npm --prefix files/dot_pi/agent/extensions run -s typecheck:status`. Regressions cover terminal-control removal, literal prompt insertion and its budget, the in-process model request and its failure modes, and report cancellation/disposal without provider calls.
 
+## Live verification
+
+`verify/` is the `verify-istack-status` skill (linked at `.agents/skills/verify-istack-status`). Its `status-verify` helper starts a real Pi in a private tmux server on a fixture repo, runs `/istack-status` against a real model, drives the panel keys, and keeps screen captures under `/tmp/istack-status-verify/evidence/`. Run `/maintain-verification-skill` after big changes to keep its feature map honest.
+
 ## Boundaries
 
 - The model call has no system prompt and no tools; its context is only the expanded `show-me` skill and the status request. No other skills, context files, or session messages are sent.
