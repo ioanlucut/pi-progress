@@ -1,13 +1,14 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { registerStatus } from './index.ts';
 import type { StatusPanel } from './overlay.ts';
 
 const skillDirectory = mkdtempSync(join(tmpdir(), 'istack-status-skill-'));
 const skillPath = join(skillDirectory, 'SKILL.md');
 writeFileSync(skillPath, '---\nname: show-me\ndescription: test\n---\n\nSHOW_ME_BODY\n');
+afterAll(() => rmSync(skillDirectory, { recursive: true, force: true }));
 
 type StreamRequest = {
   context: { messages: { content: string }[] };
