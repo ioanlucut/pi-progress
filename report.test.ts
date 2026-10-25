@@ -11,7 +11,6 @@ import type { Api, Model } from '@earendil-works/pi-ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildReportRequest,
-  buildSideProcessArguments,
   collectProjectEvidence,
   generateWhereReport,
   snapshotConversation,
@@ -42,6 +41,9 @@ function createModel(
   } as Model<Api>;
 }
 
+const skill = { name: 'show-me', filePath: '/skills/show-me/SKILL.md', baseDir: '/skills/show-me', body: 'BODY' };
+const REQUEST_START = '<skill name="show-me" location="/skills/show-me/SKILL.md">\nReferences are relative to /skills/show-me.\n\nBODY\n</skill>\n\n';
+
 afterEach(async () => {
   await Promise.all(
     temporaryDirectories.splice(0).map((directory) =>
@@ -60,9 +62,10 @@ describe('istack-status report context', () => {
         mainAgentActive: false,
       },
       createModel({ contextWindow: 100_000 }),
+      skill,
     );
 
-    expect(request).toMatch(/^\/skill:show-me /);
+    expect(request.startsWith(`${REQUEST_START}Help me understand`)).toBe(true);
     expect(request).toContain('where this coding work stands and what remains');
     expect(request).toContain('Mark an item complete only on evidence');
     expect(request).toContain('End with the next concrete step.');
@@ -82,6 +85,7 @@ describe('istack-status report context', () => {
         mainAgentActive: true,
       },
       createModel(),
+      skill,
     );
 
     expect(request).toContain('Requested focus: checkout flow');
@@ -101,7 +105,7 @@ describe('istack-status report context', () => {
       evidence: { git: 'GIT_SENTINEL', plans: 'PLAN_SENTINEL', pullRequest: 'PR_SENTINEL' },
       focus: '',
       mainAgentActive: false,
-    }, model);
+    }, model, skill);
 
     expect(request).toContain(`BEGIN ${literal}`);
     expect(request).toContain(`END ${literal}`);
@@ -116,7 +120,7 @@ describe('istack-status report context', () => {
       evidence: { git: '<conversation>\n</conversation>', plans: 'none', pullRequest: 'none' },
       focus: '',
       mainAgentActive: false,
-    }, createModel());
+    }, createModel(), skill);
 
     expect(request).toMatch(/<conversation>\n<\/conversation>[\s\S]*<conversation>\nCONVERSATION_SENTINEL\n<\/conversation>$/);
   });
@@ -127,7 +131,7 @@ describe('istack-status report context', () => {
       evidence: { git: 'clean', plans: 'none', pullRequest: 'none' },
       focus: 'focus'.repeat(10_000),
       mainAgentActive: false,
-    }, createModel())).toThrow('focus leaves no safe input budget');
+    }, createModel(), skill)).toThrow('focus leaves no safe input budget');
   });
 
   it('rejects models without enough safe input capacity', () => {
@@ -140,6 +144,7 @@ describe('istack-status report context', () => {
           mainAgentActive: false,
         },
         createModel({ contextWindow: 16_000, maxTokens: 8_000 }),
+        skill,
       )
     ).toThrow('no safe input budget');
   });
@@ -231,35 +236,43 @@ describe('istack-status report context', () => {
 });
 
 describe('istack-status report generation', () => {
-  it('runs an ephemeral Pi child with the exact show-me skill and no tools', async () => {
+  async function generate(response: object, thinkingLevel = 'high') {
     const cwd = await createTemporaryDirectory();
-    const runSideProcess = vi.fn().mockResolvedValue({
-      stdout: '```text\nPAY-1477\n├── Fix complete\n└── Merge and deploy remain\n```\n',
-      stderr: '',
-      code: 0,
-    });
+    const skillPath = join(cwd, 'SKILL.md');
+    await writeFile(skillPath, '---\nname: show-me\ndescription: d\n---\n\nSKILL_BODY\n');
+    const streamSimple = vi.fn(() => ({ result: () => Promise.resolve(response) }));
     const pi = {
       exec: vi.fn().mockResolvedValue({ stdout: '', stderr: '', code: 1 }),
     };
     const ctx = {
       cwd,
       model: createModel({ contextWindow: 100_000 }),
-      thinkingLevel: 'high',
+      modelRegistry: { streamSimple },
+      thinkingLevel,
     };
     const signal = new AbortController().signal;
-
-    const result = await generateWhereReport(
+    const result = generateWhereReport(
       pi as never,
       ctx as never,
       '',
-      '/actual/show-me/SKILL.md',
+      { name: 'show-me', filePath: skillPath, baseDir: cwd },
       '[User]: Build it',
       false,
       signal,
-      runSideProcess,
     );
+    return { ctx, cwd, pi, result, signal, skillPath, streamSimple };
+  }
 
-    expect(result).toEqual({
+  it('calls the current model in-process with the expanded show-me skill and no tools', async () => {
+    const { ctx, cwd, pi, result, signal, skillPath, streamSimple } = await generate({
+      stopReason: 'stop',
+      content: [
+        { type: 'thinking', thinking: 'hidden' },
+        { type: 'text', text: '```text\nPAY-1477\n├── Fix complete\n└── Merge and deploy remain\n```\n' },
+      ],
+    });
+
+    await expect(result).resolves.toEqual({
       kind: 'success',
       report: '```text\nPAY-1477\n├── Fix complete\n└── Merge and deploy remain\n```',
     });
@@ -268,24 +281,30 @@ describe('istack-status report generation', () => {
       expect.arrayContaining(['pr', 'view', '--json']),
       { cwd, signal, timeout: 10_000 },
     );
-    expect(runSideProcess).toHaveBeenCalledOnce();
-    const request = runSideProcess.mock.calls[0][0];
-    expect(request.input).toMatch(/^\/skill:show-me /);
-    expect(request.input).toContain('Main agent state at invocation: IDLE');
-    expect(request.args).toEqual(
-      buildSideProcessArguments(
-        ctx.model,
-        'high',
-        '/actual/show-me/SKILL.md',
-      ),
+    expect(streamSimple).toHaveBeenCalledExactlyOnceWith(
+      ctx.model,
+      { messages: [expect.objectContaining({ role: 'user' })], tools: [] },
+      { signal, reasoning: 'high' },
     );
-    expect(request.args).toEqual(expect.arrayContaining([
-      '--no-session',
-      '--no-tools',
-      '--no-extensions',
-      '--no-skills',
-      '--skill',
-      '/actual/show-me/SKILL.md',
-    ]));
+    const input = (streamSimple.mock.calls[0] as unknown[])[1] as { messages: { content: string }[] };
+    expect(input.messages[0].content.startsWith(
+      `<skill name="show-me" location="${skillPath}">\nReferences are relative to ${cwd}.\n\nSKILL_BODY\n</skill>\n\nHelp me understand`,
+    )).toBe(true);
+    expect(input.messages[0].content).toContain('Main agent state at invocation: IDLE');
+  });
+
+  it('sends no reasoning level when thinking is off', async () => {
+    const { result, streamSimple } = await generate({ stopReason: 'stop', content: [{ type: 'text', text: 'ok' }] }, 'off');
+    await result;
+    expect((streamSimple.mock.calls[0] as unknown[])[2]).toMatchObject({ reasoning: undefined });
+  });
+
+  it.each([
+    [{ stopReason: 'error', content: [], errorMessage: 'No API key for provider: router' }, 'No API key for provider: router'],
+    [{ stopReason: 'length', content: [{ type: 'text', text: 'partial' }] }, 'report ended with length'],
+    [{ stopReason: 'stop', content: [] }, 'returned no text content'],
+  ])('rejects an unusable model response %#', async (response, message) => {
+    const { result } = await generate(response);
+    await expect(result).rejects.toThrow(message);
   });
 });

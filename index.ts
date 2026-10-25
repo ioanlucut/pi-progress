@@ -1,21 +1,17 @@
 import type {
   ExtensionAPI,
   ExtensionCommandContext,
+  Skill,
 } from '@earendil-works/pi-coding-agent';
 import type { RenderMarkdown } from './glow.js';
 import { showStatusOverlay } from './overlay.js';
-import {
-  generateWhereReport,
-  runPiSideProcess,
-  snapshotConversation,
-  type RunSideProcess,
-} from './report.js';
+import { generateWhereReport, snapshotConversation } from './report.js';
 import { terminalText } from '../_shared/terminal.js';
 
 const COMMAND_NAME = 'istack-status';
 const SHOW_ME_SKILL_NAME = 'show-me';
 
-function showMeSkillPath(ctx: ExtensionCommandContext): string {
+function findShowMeSkill(ctx: ExtensionCommandContext): Skill {
   const skill = ctx.getSystemPromptOptions().skills?.find(
     (candidate) => candidate.name === SHOW_ME_SKILL_NAME,
   );
@@ -24,19 +20,17 @@ function showMeSkillPath(ctx: ExtensionCommandContext): string {
       '/istack-status requires the show-me skill to be available in this session.',
     );
   }
-  return skill.filePath;
+  return skill;
 }
 
 type StatusDependencies = {
   renderMarkdown?: RenderMarkdown;
-  runSideProcess?: RunSideProcess;
 };
 
 export function registerStatus(
   pi: ExtensionAPI,
   dependencies: StatusDependencies = {},
 ): void {
-  const runSideProcess = dependencies.runSideProcess ?? runPiSideProcess;
   const activeReports = new Set<AbortController>();
   pi.on('session_shutdown', () => {
     for (const controller of activeReports) controller.abort();
@@ -61,9 +55,9 @@ export function registerStatus(
       const focus = args.trim();
       const mainAgentActive = !ctx.isIdle();
       const conversation = snapshotConversation(ctx);
-      let skillPath: string;
+      let skill: Skill;
       try {
-        skillPath = showMeSkillPath(ctx);
+        skill = findShowMeSkill(ctx);
       } catch (error) {
         ctx.ui.notify(
           terminalText(error instanceof Error ? error.message : String(error)),
@@ -88,11 +82,10 @@ export function registerStatus(
             pi,
             ctx,
             focus,
-            skillPath,
+            skill,
             conversation,
             mainAgentActive,
             abortController.signal,
-            runSideProcess,
           );
           if (result.kind === 'success') {
             await controller.setAnswer(result.report);

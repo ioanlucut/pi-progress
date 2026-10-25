@@ -1,8 +1,24 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { registerStatus } from './index.ts';
 import type { StatusPanel } from './overlay.ts';
 
-function createHarness(skillPath = '/skills/show-me/SKILL.md', keepOpen = false) {
+const skillDirectory = mkdtempSync(join(tmpdir(), 'istack-status-skill-'));
+const skillPath = join(skillDirectory, 'SKILL.md');
+writeFileSync(skillPath, '---\nname: show-me\ndescription: test\n---\n\nSHOW_ME_BODY\n');
+
+type StreamRequest = {
+  context: { messages: { content: string }[] };
+  options: { reasoning?: string; signal: AbortSignal };
+};
+
+function reportResponse(text: string) {
+  return { stopReason: 'stop', content: [{ type: 'text', text }] };
+}
+
+function createHarness(keepOpen = false) {
   const events = new Map<string, () => void>();
   const panels: StatusPanel[] = [];
   const commands = new Map<string, { handler: Function }>();
@@ -13,11 +29,16 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md', keepOpen = false)
       commands.set(name, command);
     },
   };
-  const runSideProcess = vi.fn().mockResolvedValue({
-    stdout: '```text\nGoal\n  Finish checkout.\n\nRemaining\n  1. Verify payment.\n```',
-    stderr: '',
-    code: 0,
+  const requests: StreamRequest[] = [];
+  const respond = vi.fn((_request: StreamRequest) => Promise.resolve(reportResponse(
+    '```text\nGoal\n  Finish checkout.\n\nRemaining\n  1. Verify payment.\n```',
+  )));
+  const streamSimple = vi.fn((_model, context, options) => {
+    const request = { context, options };
+    requests.push(request);
+    return { result: () => respond(request) };
   });
+  const inputFor = (request: StreamRequest) => request.context.messages[0].content;
   const renderMarkdown = vi.fn().mockResolvedValue([
     'Goal',
     '  Finish checkout.',
@@ -25,7 +46,7 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md', keepOpen = false)
     'Remaining',
     '  1. Verify payment.',
   ]);
-  registerStatus(pi as never, { renderMarkdown, runSideProcess });
+  registerStatus(pi as never, { renderMarkdown });
 
   const rendered: string[][] = [];
   const requestRender = vi.fn();
@@ -68,10 +89,11 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md', keepOpen = false)
       maxTokens: 8_000,
     },
     thinkingLevel: 'high',
+    modelRegistry: { streamSimple },
     isIdle: () => false,
     abort: vi.fn(),
     getSystemPromptOptions: () => ({
-      skills: [{ name: 'show-me', filePath: skillPath }],
+      skills: [{ name: 'show-me', filePath: skillPath, baseDir: skillDirectory }],
     }),
     sessionManager: {
       buildContextEntries: () => [
@@ -95,56 +117,59 @@ function createHarness(skillPath = '/skills/show-me/SKILL.md', keepOpen = false)
     pi,
     rendered,
     renderMarkdown,
+    inputFor,
     requestRender,
-    runSideProcess,
+    requests,
+    respond,
   };
 }
 
+function waitForAbort({ options }: StreamRequest) {
+  return new Promise<never>((_resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+  });
+}
+
 describe('/istack-status', () => {
-  it('runs show-me as an isolated remaining-work report without adding session entries', async () => {
-    const {
-      commands,
-      ctx,
-      rendered,
-      renderMarkdown,
-      requestRender,
-      runSideProcess,
-    } = createHarness();
+  it('runs show-me in-process with the current model and no tools, without adding session entries', async () => {
+    const { commands, ctx, inputFor, rendered, renderMarkdown, requestRender, requests } = createHarness();
 
     await commands.get('istack-status')?.handler('payment flow', ctx);
 
-    expect(runSideProcess).toHaveBeenCalledOnce();
+    expect(requests).toHaveLength(1);
     expect(renderMarkdown).toHaveBeenCalledOnce();
-    const request = runSideProcess.mock.calls[0][0];
-    expect(request.input).toMatch(/^\/skill:show-me Help me understand, at a high level/);
-    expect(request.input).toContain('Requested focus: payment flow');
-    expect(request.input).toContain('ACTIVE; work may be incomplete');
-    expect(request.args).toEqual(expect.arrayContaining([
-      '--no-session',
-      '--no-tools',
-      '--no-extensions',
-      '--no-skills',
-      '--skill',
-      '/skills/show-me/SKILL.md',
-      '--no-context-files',
-    ]));
+    const [request] = requests;
+    const input = inputFor(request);
+    expect(input).toMatch(new RegExp(`^<skill name="show-me" location="${skillPath}">\\nReferences are relative to ${skillDirectory}\\.\\n\\nSHOW_ME_BODY\\n</skill>\\n\\nHelp me understand, at a high level`));
+    expect(input).toContain('Requested focus: payment flow');
+    expect(input).toContain('ACTIVE; work may be incomplete');
+    expect(request.context).toMatchObject({ tools: [] });
+    expect(request.context).not.toHaveProperty('systemPrompt');
+    expect(request.options.reasoning).toBe('high');
     expect(rendered[0].join('\n')).toContain('◆ istack-status · payment flow');
     expect(requestRender).toHaveBeenCalled();
     expect(ctx.sessionManager).not.toHaveProperty('appendMessage');
   });
 
+  it('shows the provider error in the panel', async () => {
+    const { commands, ctx, panels, respond } = createHarness();
+    respond.mockResolvedValueOnce({ stopReason: 'error', content: [], errorMessage: 'Unknown provider "router"' } as never);
+
+    await commands.get('istack-status')?.handler('', ctx);
+
+    expect(panels[0].render(100).join('\n')).toContain('Unknown provider "router"');
+  });
+
   it('cancels all open reports on shutdown and resolves their overlay lifecycles', async () => {
-    const { commands, ctx, events, panels, renderMarkdown, runSideProcess } = createHarness(undefined, true);
-    runSideProcess.mockImplementation(({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-    }));
+    const { commands, ctx, events, panels, renderMarkdown, requests, respond } = createHarness(true);
+    respond.mockImplementation(waitForAbort);
     const first = commands.get('istack-status')!.handler('first', ctx);
     const second = commands.get('istack-status')!.handler('second', ctx);
-    await vi.waitFor(() => expect(runSideProcess).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
     events.get('session_shutdown')!();
     events.get('session_shutdown')!();
 
-    expect(runSideProcess.mock.calls.every(([request]) => request.signal.aborted)).toBe(true);
+    expect(requests.every((request) => request.options.signal.aborted)).toBe(true);
     await Promise.all([first, second]);
     expect(renderMarkdown).not.toHaveBeenCalled();
     expect(panels).toHaveLength(2);
@@ -152,7 +177,7 @@ describe('/istack-status', () => {
   });
 
   it('closes a completed report on shutdown without cancelling the main agent', async () => {
-    const { commands, ctx, events, panels, renderMarkdown, runSideProcess } = createHarness(undefined, true);
+    const { commands, ctx, events, panels, renderMarkdown, requests } = createHarness(true);
     const handler = commands.get('istack-status')!.handler('', ctx);
     await vi.waitFor(() => expect(renderMarkdown).toHaveBeenCalledOnce());
     const closed = vi.fn();
@@ -163,22 +188,20 @@ describe('/istack-status', () => {
     await handler;
 
     expect(closed).toHaveBeenCalledOnce();
-    expect(runSideProcess.mock.calls[0][0].signal.aborted).toBe(true);
+    expect(requests[0].options.signal.aborted).toBe(true);
     expect(ctx.abort).not.toHaveBeenCalled();
     panels[0].dispose();
   });
 
   it('cancels only the selected report on Escape', async () => {
-    const { commands, ctx, events, panels, runSideProcess } = createHarness(undefined, true);
-    runSideProcess.mockImplementation(({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-    }));
+    const { commands, ctx, events, inputFor, panels, requests, respond } = createHarness(true);
+    respond.mockImplementation(waitForAbort);
     const first = commands.get('istack-status')!.handler('first', ctx);
     const second = commands.get('istack-status')!.handler('second', ctx);
-    await vi.waitFor(() => expect(runSideProcess).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
     // The two handlers race through real file reads, so match each report by its focus, not by call order.
-    const reportFor = (focus: string) => runSideProcess.mock.calls.find(([request]) =>
-      request.input.includes(`Requested focus: ${focus}`))![0];
+    const reportFor = (focus: string) => requests.find((request) =>
+      inputFor(request).includes(`Requested focus: ${focus}`))!.options;
     panels.find((panel) => panel.render(100).join('\n').includes('first'))!.handleInput('\u001b');
     await first;
 
@@ -190,16 +213,16 @@ describe('/istack-status', () => {
   });
 
   it('does not start a report when shutdown occurs before its controller is ready', async () => {
-    const { commands, ctx, events, runSideProcess } = createHarness(undefined, true);
+    const { commands, ctx, events, requests } = createHarness(true);
     const handler = commands.get('istack-status')!.handler('', ctx);
     events.get('session_shutdown')!();
     await handler;
 
-    expect(runSideProcess).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
   });
 
-  it('rejects non-terminal invocation before starting the side process', async () => {
-    const { commands, ctx, runSideProcess } = createHarness();
+  it('rejects non-terminal invocation before calling the model', async () => {
+    const { commands, ctx, requests } = createHarness();
     ctx.mode = 'rpc';
 
     await commands.get('istack-status')?.handler('', ctx);
@@ -208,11 +231,11 @@ describe('/istack-status', () => {
       '/istack-status requires interactive terminal mode.',
       'error',
     );
-    expect(runSideProcess).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
   });
 
   it('requires show-me before opening the report', async () => {
-    const { commands, ctx, runSideProcess } = createHarness();
+    const { commands, ctx, requests } = createHarness();
     ctx.getSystemPromptOptions = () => ({ skills: [] });
 
     await commands.get('istack-status')?.handler('', ctx);
@@ -222,6 +245,6 @@ describe('/istack-status', () => {
       'error',
     );
     expect(ctx.ui.custom).not.toHaveBeenCalled();
-    expect(runSideProcess).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
   });
 });
