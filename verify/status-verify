@@ -72,7 +72,7 @@ launch() {
 doctor() {
   running || die "session $SESSION is not running (status-verify launch)"
   [ -f "$RUN/started" ] || die "no $RUN/started: this session was not started by status-verify"
-  local loaded; loaded=$(readlink -f "$HOME/.pi/agent/extensions/istack-status")
+  local loaded; loaded=$(readlink -f "$HOME/.pi/agent/extensions/istack/status")
   [ "$loaded" = "$EXT" ] || die "Pi loads istack-status from $loaded, not this checkout ($EXT)"
   [ -f "$HOME/.agents/skills/show-me/SKILL.md" ] || die "show-me skill missing at ~/.agents/skills/show-me; /istack-status refuses to run without it"
   [ -f "$RUN/no-glow" ] || command -v glow >/dev/null || die "glow not on PATH (brew bundle installs it)"

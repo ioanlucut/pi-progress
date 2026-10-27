@@ -6,7 +6,7 @@ import type {
 import type { RenderMarkdown } from './glow.js';
 import { showStatusOverlay } from './overlay.js';
 import { generateWhereReport, snapshotConversation } from './report.js';
-import { terminalText } from '../_shared/terminal.js';
+import { terminalText } from '../../_shared/terminal.js';
 
 const COMMAND_NAME = 'istack-status';
 const SHOW_ME_SKILL_NAME = 'show-me';

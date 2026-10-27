@@ -31,7 +31,7 @@ The latest user request and active conversation define scope. The plan supplies 
 
 ## Tests
 
-From the repository root, run `npm --prefix files/dot_pi/agent/extensions run test:unit -- istack-status` and `npm --prefix files/dot_pi/agent/extensions run -s typecheck:status`. Regressions cover terminal-control removal, literal prompt insertion and its budget, the in-process model request and its failure modes, and report cancellation/disposal without provider calls.
+From the repository root, run `npm --prefix files/dot_pi/agent/extensions run test:unit -- istack/status` and `npm --prefix files/dot_pi/agent/extensions run -s typecheck:status`. Regressions cover terminal-control removal, literal prompt insertion and its budget, the in-process model request and its failure modes, and report cancellation/disposal without provider calls.
 
 ## Live verification
 

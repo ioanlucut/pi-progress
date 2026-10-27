@@ -24,7 +24,7 @@ import {
   type RenderMarkdown,
   renderMarkdownWithGlow,
 } from './glow.js';
-import { terminalText } from '../_shared/terminal.js';
+import { terminalText } from '../../_shared/terminal.js';
 
 const MAX_HEIGHT_RATIO = 0.85;
 const PANEL_PADDING = 3;

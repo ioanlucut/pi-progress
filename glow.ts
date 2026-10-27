@@ -7,7 +7,7 @@ import type {
   ThemeColor,
 } from '@earendil-works/pi-coding-agent';
 import { wrapTextWithAnsi } from '@earendil-works/pi-tui';
-import { terminalText } from '../_shared/terminal.js';
+import { terminalText } from '../../_shared/terminal.js';
 
 export type GlowStyle = 'dark' | 'light';
 
