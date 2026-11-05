@@ -1,6 +1,6 @@
 ---
 name: verify-istack-progress
-description: Prove the `/istack-progress` Pi extension end to end in a real, isolated Pi TUI driven through tmux. A fixture Git repo with a plan, a real model call (an extension-provided `claude-code` model by default), and the bordered report panel with its keys, read back from the screen. Use after changing anything under `files/dot_pi/agent/extensions/istack/progress/`, the `show-me` skill, or Glow, or when `/istack-progress` shows an error or looks wrong.
+description: Prove the `/istack-progress` Pi extension end to end in a real, isolated Pi TUI driven through tmux. A fixture Git repo with a plan, a real model call (an extension-provided `claude-code` model by default), and the bordered report panel with its keys, read back from the screen. Use after changing anything under `files/dot_pi/agent/extensions/istack/pi-progress/`, the `show-me` skill, or Glow, or when `/istack-progress` shows an error or looks wrong.
 ---
 
 # Verify `/istack-progress`
@@ -16,12 +16,12 @@ The surface is a Pi TUI command. `/istack-progress [focus]` opens a bordered ove
 ╰──────────────────────────────────────────────────╯
 ```
 
-The report comes from the current model, called in-process with the `show-me` skill and evidence from the session, Git, `gh pr view`, and `docs/**/task_plan.md`. Proof needs a real model turn and a real screen. Unit tests (`npm --prefix files/dot_pi/agent/extensions run test:unit -- istack/progress`) and `just progress-preview --check` cover what can be faked. This skill covers the rest.
+The report comes from the current model, called in-process with the `show-me` skill and evidence from the session, Git, `gh pr view`, and `docs/**/task_plan.md`. Proof needs a real model turn and a real screen. Unit tests (`npm --prefix files/dot_pi/agent/extensions run test:unit -- istack/pi-progress`) and `just progress-preview --check` cover what can be faked. This skill covers the rest.
 
 Everything runs through one helper in this directory:
 
 ```bash
-V=files/dot_pi/agent/extensions/istack/progress/verify/progress-verify
+V=files/dot_pi/agent/extensions/istack/pi-progress/verify/progress-verify
 ```
 
 Isolation: the helper uses a **private tmux server** (`tmux -L istack-progress-verify`), a throwaway fixture repo, and its own Pi session dir under `/tmp/istack-progress-verify/`. It removes the calling agent's `HERDR_*` and `PI_*` variables, so the probe never reports to your Herdr pane. Pi loads extensions globally from `~/.pi/agent/extensions` → this checkout, so the probe runs the code in this checkout, including uncommitted edits. Only one instance at a time: `launch` refuses when one runs. Never drive your own Pi session.
@@ -45,13 +45,13 @@ It then starts `pi --model $PROGRESS_VERIFY_MODEL` in that repo. Ready means the
 
 ```bash
 $V doctor
-# ok: progress-verify up, extension from …/files/dot_pi/agent/extensions/istack/progress, pi 1.4.0, model claude-code/claude-haiku-5-5, panel closed
+# ok: progress-verify up, extension from …/files/dot_pi/agent/extensions/istack/pi-progress, pi 1.4.0, model claude-code/claude-haiku-5-5, panel closed
 ```
 
 Read-only. It fails in these cases:
 - the tmux session is not up
 - `launch` did not start the session
-- `~/.pi/agent/extensions/istack/progress` resolves to another checkout, for example a worktree
+- `~/.pi/agent/extensions/istack/pi-progress` resolves to another checkout, for example a worktree
 - `show-me` is missing
 - `glow` is missing on a normal launch
 - the footer does not show the model
