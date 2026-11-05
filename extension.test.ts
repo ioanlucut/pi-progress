@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { registerStatus } from './index.ts';
-import type { StatusPanel } from './overlay.ts';
+import { registerProgress } from './index.ts';
+import type { ProgressPanel } from './overlay.ts';
 
-const skillDirectory = mkdtempSync(join(tmpdir(), 'istack-status-skill-'));
+const skillDirectory = mkdtempSync(join(tmpdir(), 'istack-progress-skill-'));
 const skillPath = join(skillDirectory, 'SKILL.md');
 writeFileSync(skillPath, '---\nname: show-me\ndescription: test\n---\n\nSHOW_ME_BODY\n');
 afterAll(() => rmSync(skillDirectory, { recursive: true, force: true }));
@@ -21,7 +21,7 @@ function reportResponse(text: string) {
 
 function createHarness(keepOpen = false) {
   const events = new Map<string, () => void>();
-  const panels: StatusPanel[] = [];
+  const panels: ProgressPanel[] = [];
   const commands = new Map<string, { handler: Function }>();
   const pi = {
     on: (event: string, handler: () => void) => events.set(event, handler),
@@ -47,7 +47,7 @@ function createHarness(keepOpen = false) {
     'Remaining',
     '  1. Verify payment.',
   ]);
-  registerStatus(pi as never, { renderMarkdown });
+  registerProgress(pi as never, { renderMarkdown });
 
   const rendered: string[][] = [];
   const requestRender = vi.fn();
@@ -131,11 +131,11 @@ function waitForAbort({ options }: StreamRequest) {
   });
 }
 
-describe('/istack-status', () => {
+describe('/istack-progress', () => {
   it('runs show-me in-process with the current model and no tools, without adding session entries', async () => {
     const { commands, ctx, inputFor, rendered, renderMarkdown, requestRender, requests } = createHarness();
 
-    await commands.get('istack-status')?.handler('payment flow', ctx);
+    await commands.get('istack-progress')?.handler('payment flow', ctx);
 
     expect(requests).toHaveLength(1);
     expect(renderMarkdown).toHaveBeenCalledOnce();
@@ -147,7 +147,7 @@ describe('/istack-status', () => {
     expect(request.context).toMatchObject({ tools: [] });
     expect(request.context).not.toHaveProperty('systemPrompt');
     expect(request.options.reasoning).toBe('high');
-    expect(rendered[0].join('\n')).toContain('◆ istack-status · payment flow');
+    expect(rendered[0].join('\n')).toContain('◆ istack-progress · payment flow');
     expect(requestRender).toHaveBeenCalled();
     expect(ctx.sessionManager).not.toHaveProperty('appendMessage');
   });
@@ -156,7 +156,7 @@ describe('/istack-status', () => {
     const { commands, ctx, panels, respond } = createHarness();
     respond.mockResolvedValueOnce({ stopReason: 'error', content: [], errorMessage: 'Unknown provider "router"' } as never);
 
-    await commands.get('istack-status')?.handler('', ctx);
+    await commands.get('istack-progress')?.handler('', ctx);
 
     expect(panels[0].render(100).join('\n')).toContain('Unknown provider "router"');
   });
@@ -164,8 +164,8 @@ describe('/istack-status', () => {
   it('cancels all open reports on shutdown and resolves their overlay lifecycles', async () => {
     const { commands, ctx, events, panels, renderMarkdown, requests, respond } = createHarness(true);
     respond.mockImplementation(waitForAbort);
-    const first = commands.get('istack-status')!.handler('first', ctx);
-    const second = commands.get('istack-status')!.handler('second', ctx);
+    const first = commands.get('istack-progress')!.handler('first', ctx);
+    const second = commands.get('istack-progress')!.handler('second', ctx);
     await vi.waitFor(() => expect(requests).toHaveLength(2));
     events.get('session_shutdown')!();
     events.get('session_shutdown')!();
@@ -179,7 +179,7 @@ describe('/istack-status', () => {
 
   it('closes a completed report on shutdown without cancelling the main agent', async () => {
     const { commands, ctx, events, panels, renderMarkdown, requests } = createHarness(true);
-    const handler = commands.get('istack-status')!.handler('', ctx);
+    const handler = commands.get('istack-progress')!.handler('', ctx);
     await vi.waitFor(() => expect(renderMarkdown).toHaveBeenCalledOnce());
     const closed = vi.fn();
     void handler.then(closed);
@@ -197,8 +197,8 @@ describe('/istack-status', () => {
   it('cancels only the selected report on Escape', async () => {
     const { commands, ctx, events, inputFor, panels, requests, respond } = createHarness(true);
     respond.mockImplementation(waitForAbort);
-    const first = commands.get('istack-status')!.handler('first', ctx);
-    const second = commands.get('istack-status')!.handler('second', ctx);
+    const first = commands.get('istack-progress')!.handler('first', ctx);
+    const second = commands.get('istack-progress')!.handler('second', ctx);
     await vi.waitFor(() => expect(requests).toHaveLength(2));
     // The two handlers race through real file reads, so match each report by its focus, not by call order.
     const reportFor = (focus: string) => requests.find((request) =>
@@ -215,7 +215,7 @@ describe('/istack-status', () => {
 
   it('does not start a report when shutdown occurs before its controller is ready', async () => {
     const { commands, ctx, events, requests } = createHarness(true);
-    const handler = commands.get('istack-status')!.handler('', ctx);
+    const handler = commands.get('istack-progress')!.handler('', ctx);
     events.get('session_shutdown')!();
     await handler;
 
@@ -226,10 +226,10 @@ describe('/istack-status', () => {
     const { commands, ctx, requests } = createHarness();
     ctx.mode = 'rpc';
 
-    await commands.get('istack-status')?.handler('', ctx);
+    await commands.get('istack-progress')?.handler('', ctx);
 
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      '/istack-status requires interactive terminal mode.',
+      '/istack-progress requires interactive terminal mode.',
       'error',
     );
     expect(requests).toHaveLength(0);
@@ -239,10 +239,10 @@ describe('/istack-status', () => {
     const { commands, ctx, requests } = createHarness();
     ctx.getSystemPromptOptions = () => ({ skills: [] });
 
-    await commands.get('istack-status')?.handler('', ctx);
+    await commands.get('istack-progress')?.handler('', ctx);
 
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      '/istack-status requires the show-me skill to be available in this session.',
+      '/istack-progress requires the show-me skill to be available in this session.',
       'error',
     );
     expect(ctx.ui.custom).not.toHaveBeenCalled();

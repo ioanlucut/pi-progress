@@ -30,7 +30,7 @@ const MAX_HEIGHT_RATIO = 0.85;
 const PANEL_PADDING = 3;
 const FIXED_FRAME_ROWS = 4;
 const PENDING_TEXT = 'Reading the session, Git, and plan evidence…';
-const TITLE = 'istack-status';
+const TITLE = 'istack-progress';
 const FOOTER_HINT = 'j/k scroll · n/p section · o html · y copy · esc';
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const SPINNER_INTERVAL_MS = 80;
@@ -49,15 +49,15 @@ const OVERLAY_OPTIONS: OverlayOptions = {
 type OverlayMode = 'answer' | 'error' | 'pending';
 type Section = { row: number; title: string };
 
-export type StatusOverlayController = {
+export type ProgressOverlayController = {
   dispose(): void;
   setAnswer(text: string): Promise<void>;
   setError(message: string): void;
 };
 
-export type StatusOverlay = {
+export type ProgressOverlay = {
   closed: Promise<void>;
-  controllerReady: Promise<StatusOverlayController>;
+  controllerReady: Promise<ProgressOverlayController>;
 };
 
 /**
@@ -90,7 +90,7 @@ export function findSections(markdown: string, renderedLines: string[]): Section
  * color) inside a muted rounded frame, with the accent reserved for the title and the footer naming
  * the section on screen. Body typography comes from Glow and the theme; the panel adds padding.
  */
-export class StatusPanel implements Component, StatusOverlayController {
+export class ProgressPanel implements Component, ProgressOverlayController {
   private backgroundAnsi: string;
   private disposed = false;
   private readonly onAbort = () => this.dispose();
@@ -479,20 +479,20 @@ export class StatusPanel implements Component, StatusOverlayController {
   }
 }
 
-export function showStatusOverlay(
+export function showProgressOverlay(
   ctx: ExtensionCommandContext,
   focus: string,
   abortController: AbortController,
   renderMarkdown: RenderMarkdown = renderMarkdownWithGlow,
   actions: PanelActions = defaultActions,
-): StatusOverlay {
-  let ready!: (controller: StatusOverlayController) => void;
-  const controllerReady = new Promise<StatusOverlayController>((resolve) => {
+): ProgressOverlay {
+  let ready!: (controller: ProgressOverlayController) => void;
+  const controllerReady = new Promise<ProgressOverlayController>((resolve) => {
     ready = resolve;
   });
   const closed = ctx.ui.custom<void>(
     (tui, theme, _keybindings, done) => {
-      const panel = new StatusPanel(
+      const panel = new ProgressPanel(
         focus,
         theme,
         tui,

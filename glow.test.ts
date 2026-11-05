@@ -24,7 +24,7 @@ function fakeTheme(appearance: 'dark' | 'light' = 'dark'): ReportTheme {
   };
 }
 
-describe('istack-status Glow rendering', () => {
+describe('istack-progress Glow rendering', () => {
   it('renders through Glow with a generated style and recolors slots to theme tokens', async () => {
     const execute = vi.fn().mockResolvedValue({
       code: 0,

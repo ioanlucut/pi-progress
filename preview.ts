@@ -1,5 +1,5 @@
 /**
- * Offline preview and self-check for the `/istack-status` panel.
+ * Offline preview and self-check for the `/istack-progress` panel.
  *
  * Builds the same `system` theme Pi derives from the terminal (from a Ghostty theme file), renders
  * `preview-fixture.md` through the real Glow pipeline into the real panel component, and writes the
@@ -7,8 +7,8 @@
  * can be checked by eye or screenshot without a running Pi session. `--check` also asserts the
  * invariants the panel relies on and exits non-zero when one breaks.
  *
- *   npm --prefix files/dot_pi/agent/extensions run preview:status -- --check
- *   just status-preview
+ *   npm --prefix files/dot_pi/agent/extensions run preview:progress -- --check
+ *   just progress-preview
  */
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -19,7 +19,7 @@ import type { Theme } from '@earendil-works/pi-coding-agent';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { extractBackgroundAnsi, renderMarkdownWithGlow, slotOfIndex } from './glow.ts';
 import { renderHtmlPage, type Rgb } from './html.ts';
-import { StatusPanel } from './overlay.ts';
+import { ProgressPanel } from './overlay.ts';
 
 type GhosttyTheme = { background: Rgb; foreground: Rgb; palette: Rgb[] };
 type ThemeModule = {
@@ -48,7 +48,7 @@ function parseOptions(argv: string[]): Options {
     fixture: join(HERE, 'preview-fixture.md'),
     focus: 'checkout flow',
     ghosttyTheme: 'MonoLisa Dusk',
-    out: join(tmpdir(), 'istack-status-preview'),
+    out: join(tmpdir(), 'istack-progress-preview'),
     rows: 44,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -155,7 +155,7 @@ async function renderPanel(
 ): Promise<{ lines: string[]; width: number }> {
   const width = Math.max(56, Math.floor(options.cols * 0.78));
   const abortController = new AbortController();
-  const panel = new StatusPanel(
+  const panel = new ProgressPanel(
     options.focus,
     theme,
     { requestRender() {}, terminal: { rows: options.rows } } as never,
@@ -274,7 +274,7 @@ function backdropRows(theme: Theme, cols: number, rows: number): string[] {
     theme.fg('text', 'The jitter now spreads retries over 200–800 ms and the budget caps at five'),
     theme.fg('text', 'attempts. Tests cover the cap, the spread, and the idempotency header.'),
     '',
-    theme.fg('accent', '● ') + theme.fg('text', '/istack-status checkout flow'),
+    theme.fg('accent', '● ') + theme.fg('text', '/istack-progress checkout flow'),
   ];
   const lines: string[] = [];
   for (let row = 0; row < rows; row += 1) {
@@ -324,7 +324,7 @@ async function main(): Promise<void> {
   const ansiPath = join(options.out, 'preview.ansi');
   const htmlPath = join(options.out, 'preview.html');
   await writeFile(ansiPath, `${rows.join(`${ANSI_RESET}\n`)}${ANSI_RESET}\n`, 'utf8');
-  await writeHtml(htmlPath, rows, ghostty, `istack-status · ${options.ghosttyTheme}`);
+  await writeHtml(htmlPath, rows, ghostty, `istack-progress · ${options.ghosttyTheme}`);
 
   console.log(`theme   ${options.ghosttyTheme} → Pi system theme (${theme.appearance})`);
   console.log(`panel   ${String(lines.length)} rows × ${String(width)} cols in a ${String(options.cols)}×${String(options.rows)} terminal`);

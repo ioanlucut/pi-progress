@@ -5,13 +5,13 @@ When `glow` is not installed, the report still appears: raw Markdown under the n
 ## Sub-features
 
 - `glow-missing` no `glow` on PATH gives raw Markdown and the notice, not `✗`.
-- `glow-styled` with Glow, the report uses Pi theme colors (proven offline by `just status-preview --check`).
+- `glow-styled` with Glow, the report uses Pi theme colors (proven offline by `just progress-preview --check`).
 
 ## How to get to it (user POV)
 
-- Run `/istack-status` on a machine without `glow` (`brew bundle` installs it).
+- Run `/istack-progress` on a machine without `glow` (`brew bundle` installs it).
 
-## Driving it with status-verify
+## Driving it with progress-verify
 
 Preconditions:
 
@@ -19,10 +19,10 @@ Preconditions:
 
 - **Journey.** Run `$V cleanup`, `$V launch --no-glow`, `$V doctor`, then `$V drive glow-fallback`. It prints `PASS glow-fallback`.
 - **Notice.** `evidence/glow-fallback-panel.txt` holds `Glow unavailable (not on PATH)` and the report text.
-- **Styled path.** Run `just status-preview`. Every check prints `✓`.
+- **Styled path.** Run `just progress-preview`. Every check prints `✓`.
 
 ## Gotchas
 
-- `--no-glow` builds a PATH shim in `/tmp/istack-status-verify/bin` that links every tool in glow's directory except `glow`. Homebrew tools are still reachable.
+- `--no-glow` builds a PATH shim in `/tmp/istack-progress-verify/bin` that links every tool in glow's directory except `glow`. Homebrew tools are still reachable.
 - `glow-fallback` runs `report` first, so it needs the same model access.
 - Cleanup removes the shim. A normal `launch` after it has Glow again.

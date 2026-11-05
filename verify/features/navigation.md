@@ -13,9 +13,9 @@ When the report is taller than the panel, the person scrolls it with Vim-style a
 
 ## How to get to it (user POV)
 
-- Open a report with `/istack-status`, wait for the answer, then press the keys while the panel is open.
+- Open a report with `/istack-progress`, wait for the answer, then press the keys while the panel is open.
 
-## Driving it with status-verify
+## Driving it with progress-verify
 
 Preconditions:
 
@@ -26,11 +26,11 @@ Preconditions:
 - **End.** Press `G`. `evidence/nav-end.txt` holds `·······●`.
 - **Top.** Press `g`. `evidence/nav-start.txt` holds `●·······`.
 - **Section.** Press `n`. `evidence/nav-section.txt` holds `<n>/<total> <heading>` when the report has Markdown headings. The helper reports `SKIP n/p` otherwise.
-- **Page and `p` by hand.** Send `t send-keys -t status-verify Space` and `… p`, capturing before and after each.
+- **Page and `p` by hand.** Send `t send-keys -t progress-verify Space` and `… p`, capturing before and after each.
 
 ## Gotchas
 
-- With 24 rows the panel shows 16 body rows, and most reports scroll. If the track is still missing, relaunch with `STATUS_VERIFY_ROWS=20`.
+- With 24 rows the panel shows 16 body rows, and most reports scroll. If the track is still missing, relaunch with `PROGRESS_VERIFY_ROWS=20`.
 - The model chooses the structure. Tables and bullets with bold labels give no headings, so `n`/`p` cannot be proven on that run. Run `report` again, or report `SKIP`.
 - tmux `extended-keys` is off on the private server, so Shift+Tab can arrive as a plain Tab. Prove `p` with the letter.
 - The mouse wheel cannot be driven through `send-keys`. It stays unverified here.

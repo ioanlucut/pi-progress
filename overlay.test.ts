@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderMarkdownWithGlow } from './glow.ts';
-import { findSections, showStatusOverlay } from './overlay.ts';
+import { findSections, showProgressOverlay } from './overlay.ts';
 
 function deferredLines() {
   let resolve!: (lines: string[]) => void;
@@ -58,7 +58,7 @@ function createHarness(terminalRows = 40) {
   };
 }
 
-describe('istack-status terminal overlay', () => {
+describe('istack-progress terminal overlay', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -72,7 +72,7 @@ describe('istack-status terminal overlay', () => {
       theme,
     } = createHarness();
     const abortController = new AbortController();
-    const overlay = showStatusOverlay(
+    const overlay = showProgressOverlay(
       ctx as never,
       'checkout flow',
       abortController,
@@ -91,7 +91,7 @@ describe('istack-status terminal overlay', () => {
       theme,
       abortController.signal,
     );
-    expect(rendered).toContain('◆ istack-status');
+    expect(rendered).toContain('◆ istack-progress');
     expect(rendered).toContain('· checkout flow');
     expect(rendered).not.toContain('```');
     expect(rendered).toContain('PAY-1477');
@@ -99,13 +99,13 @@ describe('istack-status terminal overlay', () => {
     expect(rendered).toContain('Merge and deploy remain');
     expect(rendered).toContain('delivery is not.');
     expect(rendered).not.toContain('\u001b[3m');
-    expect(theme.fg).toHaveBeenCalledWith('accent', expect.stringContaining('istack-status'));
+    expect(theme.fg).toHaveBeenCalledWith('accent', expect.stringContaining('istack-progress'));
     expect(requestRender).toHaveBeenCalled();
   });
 
   it('renders every row as an opaque, fully bordered panel on the neutral surface', async () => {
     const { ctx, getPanel, renderMarkdown, theme } = createHarness();
-    const overlay = showStatusOverlay(
+    const overlay = showProgressOverlay(
       ctx as never,
       '',
       new AbortController(),
@@ -130,7 +130,7 @@ describe('istack-status terminal overlay', () => {
   it('animates a spinner while the report is pending and stops it once the answer lands', async () => {
     vi.useFakeTimers();
     const { ctx, getPanel, renderMarkdown, requestRender } = createHarness();
-    const overlay = showStatusOverlay(
+    const overlay = showProgressOverlay(
       ctx as never,
       '',
       new AbortController(),
@@ -160,7 +160,7 @@ describe('istack-status terminal overlay', () => {
       renderMarkdown,
       requestRender,
     } = createHarness(10);
-    const overlay = showStatusOverlay(
+    const overlay = showProgressOverlay(
       ctx as never,
       '',
       new AbortController(),
@@ -204,7 +204,7 @@ describe('istack-status terminal overlay', () => {
 
   it('jumps between sections, names the current one, and runs the open and copy actions', async () => {
     const { actions, ctx, getPanel, renderMarkdown, theme } = createHarness(12);
-    const overlay = showStatusOverlay(
+    const overlay = showProgressOverlay(
       ctx as never,
       'focus',
       new AbortController(),
@@ -261,7 +261,7 @@ describe('istack-status terminal overlay', () => {
     const [rows, openTheme, title] = actions.open.mock.calls[0] as unknown as [string[], unknown, string];
     expect(rows[0]).toMatch(/^╭/);
     expect(openTheme).toBe(theme);
-    expect(title).toBe('istack-status · focus');
+    expect(title).toBe('istack-progress · focus');
   });
 
   it('reflows at the new width, retains trailing text, and rebuilds section jumps', async () => {
@@ -272,7 +272,7 @@ describe('istack-status terminal overlay', () => {
         paragraph.slice(i * width, (i + 1) * width)),
       'Next', ...Array.from({ length: 10 }, () => 'detail'),
     ]);
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
     const panel = getPanel();
     panel?.render(120);
     await controller.setAnswer('# Top\n\n' + paragraph + '\n\n## Next');
@@ -296,7 +296,7 @@ describe('istack-status terminal overlay', () => {
     const { ctx, getPanel, renderMarkdown } = createHarness();
     const initial = deferredLines();
     renderMarkdown.mockImplementationOnce(() => initial.promise);
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
     const answer = controller.setAnswer('latest width');
     await vi.waitFor(() => expect(renderMarkdown).toHaveBeenCalledOnce());
     getPanel()?.render(56);
@@ -313,7 +313,7 @@ describe('istack-status terminal overlay', () => {
     const { ctx, getPanel, renderMarkdown, requestRender } = createHarness();
     const stale = deferredLines();
     renderMarkdown.mockImplementationOnce(() => stale.promise);
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
     const pending = controller.setAnswer('old');
     await vi.waitFor(() => expect(renderMarkdown).toHaveBeenCalledOnce());
     if (replacement === 'answer') await controller.setAnswer('new');
@@ -329,7 +329,7 @@ describe('istack-status terminal overlay', () => {
 
   it('defers resize work and ignores an older width finishing after the latest width', async () => {
     const { ctx, getPanel, renderMarkdown } = createHarness();
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
     const panel = getPanel();
     panel?.render(80);
     await controller.setAnswer('report');
@@ -354,7 +354,7 @@ describe('istack-status terminal overlay', () => {
     theme.getFgAnsi.mockReturnValue('\u001b[31m');
     theme.bg.mockImplementation((_token, text) => '\u001b[41m' + text + '\u001b[49m');
     renderMarkdown.mockImplementation(async () => [theme.getFgAnsi() + 'report\u001b[0m']);
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
     const panel = getPanel();
     panel?.render(80);
     await controller.setAnswer('report');
@@ -373,7 +373,7 @@ describe('istack-status terminal overlay', () => {
     const { ctx, getPanel, renderMarkdown } = createHarness();
     const old = deferredLines();
     renderMarkdown.mockImplementationOnce(() => old.promise);
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
     const panel = getPanel();
     panel?.render(80);
     const pending = controller.setAnswer('current theme');
@@ -387,7 +387,7 @@ describe('istack-status terminal overlay', () => {
 
   it.each(['pending', 'error', 'dismissal'] as const)('does not resurrect a report on invalidation after %s', async (state) => {
     const { ctx, getPanel, renderMarkdown } = createHarness();
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
     if (state !== 'pending') await controller.setAnswer('report');
     if (state === 'error') controller.setError('failure');
     if (state === 'dismissal') getPanel()?.handleInput('\u001b');
@@ -401,7 +401,7 @@ describe('istack-status terminal overlay', () => {
     const { actions, ctx, getPanel, renderMarkdown } = createHarness();
     const renders = [deferredLines(), deferredLines(), deferredLines()];
     renders.forEach((render) => renderMarkdown.mockImplementationOnce(() => render.promise));
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown, actions).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown, actions).controllerReady;
     getPanel()?.render(80);
     const answers: Promise<void>[] = [];
     for (const text of ['first', 'second', 'newest']) {
@@ -420,7 +420,7 @@ describe('istack-status terminal overlay', () => {
 
   it('contains resize-render failures instead of rejecting in the background', async () => {
     const { ctx, getPanel, renderMarkdown } = createHarness();
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown).controllerReady;
     getPanel()?.render(80);
     await controller.setAnswer('report');
     renderMarkdown.mockRejectedValueOnce(new Error('Glow failed'));
@@ -444,7 +444,7 @@ describe('istack-status terminal overlay', () => {
     const { ctx, getPanel, theme } = createHarness();
     theme.getFgAnsi.mockReturnValue('\u001b[36m');
     const control = '\u001b]52;c;dGVzdA==\u0007';
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(),
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(),
       (text, width, currentTheme, signal) => renderMarkdownWithGlow(text, width, currentTheme, signal, {
         execute: vi.fn().mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' })),
         writeStyle: vi.fn().mockRejectedValue(new Error('read-only')),
@@ -464,7 +464,7 @@ describe('istack-status terminal overlay', () => {
     const { actions, ctx, getPanel, renderMarkdown, theme } = createHarness();
     const control = '\u001b]52;c;TEST\u0007\u001b[2J\u0008\u009b';
     theme.fg.mockImplementation((_token, text) => `\u001b[36m${text}\u001b[39m`);
-    const controller = await showStatusOverlay(ctx as never, `focus${control} text`, new AbortController(), renderMarkdown, actions).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, `focus${control} text`, new AbortController(), renderMarkdown, actions).controllerReady;
     const panel = getPanel();
     panel?.render(100);
     controller.setError(`bad${control} error`);
@@ -479,7 +479,7 @@ describe('istack-status terminal overlay', () => {
     panel?.handleInput('o');
     await vi.waitFor(() => expect(actions.open).toHaveBeenCalledOnce());
     const openCall = actions.open.mock.calls[0] as unknown as [string[], unknown, string];
-    expect(openCall[2]).toBe('istack-status · focus text');
+    expect(openCall[2]).toBe('istack-progress · focus text');
     actions.copy.mockRejectedValueOnce(new Error(`copy${control} failed`));
     panel?.handleInput('y');
     await vi.waitFor(() => expect(panel?.render(100).join('\n')).toContain('copy failed'));
@@ -492,7 +492,7 @@ describe('istack-status terminal overlay', () => {
     vi.useFakeTimers();
     const { close, ctx, getPanel, renderMarkdown, requestRender } = createHarness();
     const abortController = new AbortController();
-    const overlay = showStatusOverlay(ctx as never, '', abortController, renderMarkdown);
+    const overlay = showProgressOverlay(ctx as never, '', abortController, renderMarkdown);
     const panel = getPanel();
     if (method === 'abort') abortController.abort();
     if (method === 'dispose') panel?.dispose();
@@ -515,7 +515,7 @@ describe('istack-status terminal overlay', () => {
   it('clears notices and prevents late action completion from scheduling more notices after disposal', async () => {
     vi.useFakeTimers();
     const { actions, ctx, getPanel, renderMarkdown, requestRender } = createHarness();
-    const controller = await showStatusOverlay(ctx as never, '', new AbortController(), renderMarkdown, actions).controllerReady;
+    const controller = await showProgressOverlay(ctx as never, '', new AbortController(), renderMarkdown, actions).controllerReady;
     getPanel()?.render(80);
     await controller.setAnswer('report');
     getPanel()?.handleInput('y');
@@ -538,7 +538,7 @@ describe('istack-status terminal overlay', () => {
   it('dismisses and aborts only the side report on Escape', () => {
     const { close, ctx, getPanel, renderMarkdown } = createHarness();
     const abortController = new AbortController();
-    showStatusOverlay(
+    showProgressOverlay(
       ctx as never,
       '',
       abortController,

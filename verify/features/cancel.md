@@ -14,15 +14,15 @@ Escape closes the panel at any time. During the spinner it also cancels the mode
 
 - Press Escape while the panel is open, with or without an answer.
 
-## Driving it with status-verify
+## Driving it with progress-verify
 
 Preconditions:
 
 - Baseline preconditions from the index.
 
 - **Journey.** Run `$V drive cancel`. It prints `PASS cancel …`.
-- **Answer.** If a panel is open, Escape closes it. `evidence/cancel-closed.txt` has no `◆ istack-status`.
-- **Pending.** Run `/istack-status`, wait for the spinner (`evidence/cancel-pending.txt`), and press Escape. `evidence/cancel-escaped.txt` has no panel.
+- **Answer.** If a panel is open, Escape closes it. `evidence/cancel-closed.txt` has no `◆ istack-progress`.
+- **Pending.** Run `/istack-progress`, wait for the spinner (`evidence/cancel-pending.txt`), and press Escape. `evidence/cancel-escaped.txt` has no panel.
 - **No late result.** After 15 s, `evidence/cancel-late.txt` has no panel and no `✗ `.
 
 ## Gotchas

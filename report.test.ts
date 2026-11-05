@@ -19,7 +19,7 @@ import {
 const temporaryDirectories: string[] = [];
 
 async function createTemporaryDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'istack-status-'));
+  const directory = await mkdtemp(join(tmpdir(), 'istack-progress-'));
   temporaryDirectories.push(directory);
   return directory;
 }
@@ -52,7 +52,7 @@ afterEach(async () => {
   );
 });
 
-describe('istack-status report context', () => {
+describe('istack-progress report context', () => {
   it('gives show-me status evidence without prescribing its output format', () => {
     const request = buildReportRequest(
       {
@@ -93,7 +93,7 @@ describe('istack-status report context', () => {
     expect(request).toContain('BEGIN-');
     expect(request).toContain('-LATEST');
     expect(request).toContain(
-      'conversation context trimmed by /istack-status',
+      'conversation context trimmed by /istack-progress',
     );
   });
 
@@ -235,7 +235,7 @@ describe('istack-status report context', () => {
   });
 });
 
-describe('istack-status report generation', () => {
+describe('istack-progress report generation', () => {
   async function generate(response: object, thinkingLevel = 'high') {
     const cwd = await createTemporaryDirectory();
     const skillPath = join(cwd, 'SKILL.md');

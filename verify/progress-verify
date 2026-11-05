@@ -1,30 +1,30 @@
 #!/bin/bash
-# Drive a real, isolated Pi in tmux to prove `/istack-status` end to end.
+# Drive a real, isolated Pi in tmux to prove `/istack-progress` end to end.
 # Read the SKILL.md beside this script first; every subcommand is documented there.
 #
-#   status-verify launch [--no-glow]   start Pi in a fixture repo on a private tmux server; --no-glow hides glow from PATH
-#   status-verify doctor               read-only: is the instance up, ours, and running the extension from this checkout?
-#   status-verify drive <feature>      report | navigation | actions | cancel | glow-fallback | all
-#   status-verify cleanup              stop the private tmux server, remove fixture and sessions; evidence stays
+#   progress-verify launch [--no-glow]   start Pi in a fixture repo on a private tmux server; --no-glow hides glow from PATH
+#   progress-verify doctor               read-only: is the instance up, ours, and running the extension from this checkout?
+#   progress-verify drive <feature>      report | navigation | actions | cancel | glow-fallback | all
+#   progress-verify cleanup              stop the private tmux server, remove fixture and sessions; evidence stays
 #
-# Needs: pi, tmux, git, glow (except --no-glow), pbcopy/pbpaste, the show-me skill, and auth for $STATUS_VERIFY_MODEL.
+# Needs: pi, tmux, git, glow (except --no-glow), pbcopy/pbpaste, the show-me skill, and auth for $PROGRESS_VERIFY_MODEL.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 EXT=$(dirname "$HERE")
-RUN=${STATUS_VERIFY_RUN:-/tmp/istack-status-verify}
-[ -n "$RUN" ] && [ "$RUN" != / ] || { printf 'FAIL STATUS_VERIFY_RUN is empty or /\n' >&2; exit 1; }
+RUN=${PROGRESS_VERIFY_RUN:-/tmp/istack-progress-verify}
+[ -n "$RUN" ] && [ "$RUN" != / ] || { printf 'FAIL PROGRESS_VERIFY_RUN is empty or /\n' >&2; exit 1; }
 EVIDENCE=$RUN/evidence
 FIXTURE=$RUN/fixture
 # An extension-provided model on purpose: the child-process design could not load these.
-MODEL=${STATUS_VERIFY_MODEL:-claude-code/claude-haiku-5-5}
-ROWS=${STATUS_VERIFY_ROWS:-24}
-SESSION=status-verify
+MODEL=${PROGRESS_VERIFY_MODEL:-claude-code/claude-haiku-5-5}
+ROWS=${PROGRESS_VERIFY_ROWS:-24}
+SESSION=progress-verify
 PENDING='Reading the session, Git, and plan evidence'
 SEED='Reply with exactly the word NOTED. Context for this session: we are building the CSV export; the CSV parser is done and the CSV writer is not started.'
 
 # A private tmux server (own socket): never touches the person's tmux sessions
-t() { tmux -L istack-status-verify "$@"; }
+t() { tmux -L istack-progress-verify "$@"; }
 say() { printf '%s\n' "$*"; }
 die() { say "FAIL $*" >&2; exit 1; }
 screen() { t capture-pane -p -t "$SESSION"; }
@@ -33,20 +33,20 @@ capture() { mkdir -p "$EVIDENCE"; t capture-pane -p -t "$SESSION" >"$EVIDENCE/$1
 wait_for() { local end=$((SECONDS + $1)); while ((SECONDS < end)); do screen | grep -Eq "$2" && return 0; sleep 1; done; return 1; }
 send_line() { t send-keys -t "$SESSION" -l "$1"; sleep 1; t send-keys -t "$SESSION" Enter; }
 key() { t send-keys -t "$SESSION" "$@"; sleep 1; }
-panel_open() { screen | grep -q '◆ istack-status'; }
+panel_open() { screen | grep -q '◆ istack-progress'; }
 session_lines() { cat "$RUN"/pi-sessions/*.jsonl 2>/dev/null | wc -l | tr -d ' '; }
 running() { t has-session -t "$SESSION" 2>/dev/null; }
 
 launch() {
-  running && die "session $SESSION already runs; status-verify cleanup first"
+  running && die "session $SESSION already runs; progress-verify cleanup first"
   rm -rf "$FIXTURE" "${RUN:?}/pi-sessions" "${RUN:?}/bin" "$RUN/no-glow"
   mkdir -p "$EVIDENCE" "$RUN/pi-sessions" "$FIXTURE/docs/csv-export" "$FIXTURE/src"
-  # Fixture repo: one commit, one dirty file, one current plan; the evidence /istack-status reads
+  # Fixture repo: one commit, one dirty file, one current plan; the evidence /istack-progress reads
   git -C "$FIXTURE" init -q -b main
   printf '# CSV export fixture\n' >"$FIXTURE/README.md"
   printf 'export function parseCsv(text: string): string[][] {\n  return text.split("\\n").map((line) => line.split(","));\n}\n' >"$FIXTURE/src/parser.ts"
   git -C "$FIXTURE" add -A
-  git -C "$FIXTURE" -c user.name=status-verify -c user.email=status-verify@example.invalid commit -q -m 'feat: CSV parser'
+  git -C "$FIXTURE" -c user.name=progress-verify -c user.email=progress-verify@example.invalid commit -q -m 'feat: CSV parser'
   printf 'export function writeCsv(rows: string[][]): string {\n  throw new Error("TODO");\n}\n' >"$FIXTURE/src/writer.ts"
   printf '# CSV export plan\n\n- [x] CSV parser\n- [ ] CSV writer\n- [ ] Document the export command\n' >"$FIXTURE/docs/csv-export/task_plan.md"
   local path=$PATH
@@ -66,15 +66,15 @@ launch() {
   local provider=${MODEL%%/*} id=${MODEL#*/}
   wait_for 60 "\\($provider\\) $id" || { capture launch-failed; die "Pi did not show ($provider) $id; read $EVIDENCE/launch-failed.txt"; }
   date +%s >"$RUN/started"
-  say "ready: Pi on tmux -L istack-status-verify session $SESSION, model $MODEL, fixture $FIXTURE$([ -f "$RUN/no-glow" ] && printf ', glow hidden')"
+  say "ready: Pi on tmux -L istack-progress-verify session $SESSION, model $MODEL, fixture $FIXTURE$([ -f "$RUN/no-glow" ] && printf ', glow hidden')"
 }
 
 doctor() {
-  running || die "session $SESSION is not running (status-verify launch)"
-  [ -f "$RUN/started" ] || die "no $RUN/started: this session was not started by status-verify"
-  local loaded; loaded=$(readlink -f "$HOME/.pi/agent/extensions/istack/status")
-  [ "$loaded" = "$EXT" ] || die "Pi loads istack-status from $loaded, not this checkout ($EXT)"
-  [ -f "$HOME/.agents/skills/show-me/SKILL.md" ] || die "show-me skill missing at ~/.agents/skills/show-me; /istack-status refuses to run without it"
+  running || die "session $SESSION is not running (progress-verify launch)"
+  [ -f "$RUN/started" ] || die "no $RUN/started: this session was not started by progress-verify"
+  local loaded; loaded=$(readlink -f "$HOME/.pi/agent/extensions/istack/progress")
+  [ "$loaded" = "$EXT" ] || die "Pi loads istack-progress from $loaded, not this checkout ($EXT)"
+  [ -f "$HOME/.agents/skills/show-me/SKILL.md" ] || die "show-me skill missing at ~/.agents/skills/show-me; /istack-progress refuses to run without it"
   [ -f "$RUN/no-glow" ] || command -v glow >/dev/null || die "glow not on PATH (brew bundle installs it)"
   local provider=${MODEL%%/*} id=${MODEL#*/}
   screen | grep -Eq "\\($provider\\) $id" || die "Pi footer does not show ($provider) $id; capture the pane and relaunch"
@@ -94,7 +94,7 @@ report() {
   seed_conversation
   panel_open && key Escape
   local before; before=$(session_lines)
-  send_line '/istack-status csv export'
+  send_line '/istack-progress csv export'
   wait_for 15 "$PENDING" && capture report-pending
   local end=$((SECONDS + 240))
   while ((SECONDS < end)); do
@@ -107,7 +107,7 @@ report() {
   local after; after=$(session_lines)
   printf 'session jsonl lines before=%s after=%s\n' "$before" "$after" >"$EVIDENCE/report-session.txt"
   grep -q "$PENDING" "$EVIDENCE/report-panel.txt" && die "report: still pending after 240 s"
-  grep -q '◆ istack-status · csv export' "$EVIDENCE/report-panel.txt" || die "report: title '◆ istack-status · csv export' missing"
+  grep -q '◆ istack-progress · csv export' "$EVIDENCE/report-panel.txt" || die "report: title '◆ istack-progress · csv export' missing"
   grep -qi 'writer' "$EVIDENCE/report-panel.txt" || die "report: the open plan item (CSV writer) is not on screen"
   [ "$before" = "$after" ] || die "report: the session grew from $before to $after lines; the report must stay out of the session"
   say "PASS report"
@@ -117,7 +117,7 @@ ensure_panel() { if ! { panel_open && screen | grep -q 'j/k scroll'; }; then rep
 
 navigation() {
   ensure_panel
-  screen | grep -Eq '[●·]{8}' || die "navigation: no scroll track; the report fits the panel (lower STATUS_VERIFY_ROWS and relaunch)"
+  screen | grep -Eq '[●·]{8}' || die "navigation: no scroll track; the report fits the panel (lower PROGRESS_VERIFY_ROWS and relaunch)"
   key g; capture nav-top
   key j; capture nav-down
   cmp -s "$EVIDENCE/nav-top.txt" "$EVIDENCE/nav-down.txt" && die "navigation: j did not scroll"
@@ -148,11 +148,11 @@ actions() {
   wait_for 10 'Opened in the browser' || { capture actions-open-failed; die "actions: no 'Opened in the browser' notice"; }
   capture actions-opened
   # find exits 1 on unreadable temp dirs; that is not a failure here
-  local html; html=$({ find "${TMPDIR:-/tmp}" -maxdepth 2 -path '*istack-status-*/report.html' -newer "$since" 2>/dev/null || true; } | head -1)
-  [ -n "$html" ] || die "actions: no new istack-status-*/report.html under ${TMPDIR:-/tmp}"
+  local html; html=$({ find "${TMPDIR:-/tmp}" -maxdepth 2 -path '*istack-progress-*/report.html' -newer "$since" 2>/dev/null || true; } | head -1)
+  [ -n "$html" ] || die "actions: no new istack-progress-*/report.html under ${TMPDIR:-/tmp}"
   dirname "$html" >>"$RUN/opened-dirs"
   cp "$html" "$EVIDENCE/report.html"
-  grep -q 'istack-status' "$EVIDENCE/report.html" || die "actions: report.html has no istack-status title"
+  grep -q 'istack-progress' "$EVIDENCE/report.html" || die "actions: report.html has no istack-progress title"
   say "PASS actions (y copied $(wc -c <"$EVIDENCE/clipboard.md" | tr -d ' ') bytes, o wrote $html)"
 }
 
@@ -160,7 +160,7 @@ cancel() {
   seed_conversation
   if panel_open; then key Escape; capture cancel-closed; panel_open && die "cancel: Escape did not close the answer panel"; fi
   local before; before=$(session_lines)
-  send_line '/istack-status'
+  send_line '/istack-progress'
   wait_for 15 "$PENDING" || { capture cancel-no-pending; die "cancel: never saw the pending spinner"; }
   capture cancel-pending
   key Escape; capture cancel-escaped
@@ -181,7 +181,7 @@ glow_fallback() {
 }
 
 drive() {
-  running || die "session $SESSION is not running (status-verify launch)"
+  running || die "session $SESSION is not running (progress-verify launch)"
   case "${1:-}" in
     report) report ;;
     navigation) navigation ;;
@@ -197,10 +197,10 @@ cleanup() {
   [ -f "$RUN/clipboard-saved" ] && { pbcopy <"$RUN/clipboard-saved"; rm -f "$RUN/clipboard-saved"; }
   t kill-server 2>/dev/null || true
   if [ -f "$RUN/opened-dirs" ]; then
-    while read -r dir; do case $dir in *istack-status-*) rm -rf "$dir" ;; esac; done <"$RUN/opened-dirs"
+    while read -r dir; do case $dir in *istack-progress-*) rm -rf "$dir" ;; esac; done <"$RUN/opened-dirs"
   fi
   rm -rf "$FIXTURE" "${RUN:?}/pi-sessions" "${RUN:?}/bin" "$RUN/no-glow" "$RUN/started" "$RUN/seeded" "$RUN/actions-since" "$RUN/opened-dirs"
-  say "cleaned: tmux -L istack-status-verify stopped, fixture and Pi sessions removed; evidence kept in $EVIDENCE"
+  say "cleaned: tmux -L istack-progress-verify stopped, fixture and Pi sessions removed; evidence kept in $EVIDENCE"
 }
 
 case "${1:-}" in
