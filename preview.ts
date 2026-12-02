@@ -47,7 +47,7 @@ function parseOptions(argv: string[]): Options {
     cols: 140,
     fixture: join(HERE, 'preview-fixture.md'),
     focus: 'checkout flow',
-    ghosttyTheme: 'MonoLisa Dusk',
+    ghosttyTheme: 'Alabaster Dark',
     out: join(tmpdir(), 'istack-progress-preview'),
     rows: 44,
   };
