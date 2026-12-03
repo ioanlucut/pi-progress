@@ -124,7 +124,7 @@ export function ansiLineToHtml(line: string, palette: Rgb[] = []): string {
 /** The family's `<Family>-<Style>.ttf` faces from the user font folder, inlined so the page needs no font access; a missing face is skipped. */
 export async function fontFaceCss(family: string | undefined, directories = userFontDirectories()): Promise<string> {
   if (!family) return '';
-  const file = family.replaceAll(/\s+/g, '');
+  const file = family.replaceAll(/[^A-Za-z0-9_-]/g, '');
   const faces: string[] = [];
   for (const face of FONT_FACES) {
     for (const directory of directories) {

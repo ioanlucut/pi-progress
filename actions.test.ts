@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipboardCommand, openCommand } from './actions.ts';
+import { clipboardCommand, openCommand, run } from './actions.ts';
 
 describe('platform commands', () => {
   it.each([
@@ -17,5 +17,19 @@ describe('platform commands', () => {
     ['linux', { command: 'xdg-open', args: ['/r.html'] }],
   ] as const)('opens the page on %s with the default app', (platform, expected) => {
     expect(openCommand(platform, '/r.html')).toEqual(expected);
+  });
+
+  it('runs a tool that keeps its output open without waiting for the output', async () => {
+    // Like xclip: the parent exits at once while a child keeps the inherited stdout open.
+    await expect(run('sh', ['-c', 'sleep 5 & exit 0'], 'text', 2_000)).resolves.toBeUndefined();
+  });
+
+  it('names a missing tool and how to install it', async () => {
+    await expect(run('xclip', [], 'x')).rejects.toThrow(/xclip not found; install xclip|exited/);
+    await expect(run('pi-progress-no-such-tool', [])).rejects.toThrow('pi-progress-no-such-tool not found');
+  });
+
+  it('reports a failing tool', async () => {
+    await expect(run('sh', ['-c', 'exit 3'])).rejects.toThrow('sh exited with 3');
   });
 });

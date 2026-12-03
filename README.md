@@ -85,9 +85,9 @@ npm run test:integration                        # loads the extension through Pi
 npm run preview                                 # render a fixture report offline and check the panel
 ```
 
-`npm run preview -- --ghostty-theme "<name>"` renders with a theme from `~/.config/ghostty/themes/` and writes `preview.ansi` and `preview.html` to `$TMPDIR/pi-progress-preview/`. `--check` (on by default) fails when a row does not fill the panel, a color stays unmapped, the background leaks, a control character survives, or Markdown was echoed instead of rendered.
+`npm run preview` renders with a built-in dark theme, or `-- --ghostty-theme "<name>"` with a theme from `~/.config/ghostty/themes/`, and writes `preview.ansi` and `preview.html` to `$TMPDIR/pi-progress-preview/`. `--check` (on by default) fails when a row does not fill the panel, a color stays unmapped, the background leaks, a control character survives, or Markdown was echoed instead of rendered.
 
-`.agents/skills/verify-pi-progress/` is an agent skill that proves `/progress` end to end: it starts a real Pi on a private tmux server in a fixture repository, runs a real model turn, drives every key, and keeps screen captures as evidence.
+`.agents/skills/verify-pi-progress/` is an agent skill that proves `/progress` end to end (its default model is `claude-code/claude-haiku-5-5`; set `PROGRESS_VERIFY_MODEL` for another): it starts a real Pi on a private tmux server in a fixture repository, runs a real model turn, drives every key, and keeps screen captures as evidence.
 
 ## License
 

@@ -23,3 +23,5 @@ jobs:
       - run: npm test
       - run: npm install --global @earendil-works/pi-coding-agent
       - run: npm run test:integration
+      - run: brew install glow || sudo snap install glow || true
+      - run: npm run preview

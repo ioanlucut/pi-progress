@@ -32,7 +32,7 @@ type Options = {
   cols: number;
   fixture: string;
   focus: string;
-  ghosttyTheme: string;
+  ghosttyTheme: string | undefined;
   out: string;
   rows: number;
 };
@@ -47,7 +47,7 @@ function parseOptions(argv: string[]): Options {
     cols: 140,
     fixture: join(HERE, 'preview-fixture.md'),
     focus: 'checkout flow',
-    ghosttyTheme: 'Alabaster Dark',
+    ghosttyTheme: undefined,
     out: join(tmpdir(), 'pi-progress-preview'),
     rows: 44,
   };
@@ -99,7 +99,17 @@ function hexToRgb(hex: string): Rgb {
 }
 
 /** Read a Ghostty theme file (`key = value`, `palette = N=#hex`) into the colors Pi's system theme needs. */
-export async function loadGhosttyTheme(name: string): Promise<GhosttyTheme> {
+/** Alabaster Dark, built in so the preview runs on a machine without Ghostty themes. */
+const DEFAULT_THEME: GhosttyTheme = {
+  background: hexToRgb('#0e1415'),
+  foreground: hexToRgb('#dedede'),
+  palette: ['#000000', '#f27c7b', '#95cb82', '#dfdf8e', '#71ade7', '#cc8bc9', '#7ec4c4', '#dedede',
+    '#819c9e', '#f27c7b', '#b4dca6', '#ececb0', '#9ac6f0', '#deaedb', '#a6d8d8', '#ffffff'].map(hexToRgb),
+};
+
+/** A Ghostty theme by name from `~/.config/ghostty/themes`, or the built-in default when no name is given. */
+export async function loadGhosttyTheme(name: string | undefined): Promise<GhosttyTheme> {
+  if (!name) return DEFAULT_THEME;
   const path = join(homedir(), '.config', 'ghostty', 'themes', name);
   const source = await readFile(path, 'utf8');
   const palette: Rgb[] = [];
@@ -324,9 +334,9 @@ async function main(): Promise<void> {
   const ansiPath = join(options.out, 'preview.ansi');
   const htmlPath = join(options.out, 'preview.html');
   await writeFile(ansiPath, `${rows.join(`${ANSI_RESET}\n`)}${ANSI_RESET}\n`, 'utf8');
-  await writeHtml(htmlPath, rows, ghostty, `progress · ${options.ghosttyTheme}`);
+  await writeHtml(htmlPath, rows, ghostty, `progress · ${options.ghosttyTheme ?? 'built-in theme'}`);
 
-  console.log(`theme   ${options.ghosttyTheme} → Pi system theme (${theme.appearance})`);
+  console.log(`theme   ${options.ghosttyTheme ?? 'built-in Alabaster Dark'} → Pi system theme (${theme.appearance})`);
   console.log(`panel   ${String(lines.length)} rows × ${String(width)} cols in a ${String(options.cols)}×${String(options.rows)} terminal`);
   console.log(`ansi    ${ansiPath}`);
   console.log(`html    ${htmlPath}`);

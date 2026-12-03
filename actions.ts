@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,11 +14,33 @@ export type PanelActions = {
   open(rows: string[], theme: Theme, title: string): Promise<void>;
 };
 
-function run(command: string, args: string[], stdin?: string): Promise<void> {
+/** Install hints for the clipboard and open tools that a system may lack. */
+const INSTALL_HINTS: Record<string, string> = {
+  'wl-copy': 'install wl-clipboard',
+  xclip: 'install xclip',
+  'xdg-open': 'install xdg-utils',
+};
+
+/**
+ * Runs a tool without capturing its output: `xclip` and `wl-copy` fork a process that keeps
+ * stdout open to serve the selection, so waiting for output would hang until the timeout.
+ */
+export function run(command: string, args: string[], stdin?: string, timeoutMs = 10_000): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = execFile(command, args, { timeout: 10_000 }, (error) => {
-      if (error) reject(error);
-      else resolve();
+    const child = spawn(command, args, { stdio: [stdin === undefined ? 'ignore' : 'pipe', 'ignore', 'ignore'] });
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`${command} did not finish in ${String(timeoutMs / 1000)} s`));
+    }, timeoutMs);
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      clearTimeout(timer);
+      const hint = INSTALL_HINTS[command];
+      reject(error.code === 'ENOENT' ? new Error(`${command} not found${hint ? `; ${hint}` : ''}`) : error);
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(`${command} exited with ${String(code)}`));
     });
     if (stdin !== undefined) child.stdin?.end(stdin);
   });

@@ -266,7 +266,7 @@ export function renderMarkdownPlain(
   theme: ReportTheme,
   reason: string,
 ): string[] {
-  const notice = `${theme.getFgAnsi('mdQuote')}▏ Glow unavailable (${terminalText(reason)}); showing raw Markdown.\u001b[39m`;
+  const notice = `${theme.getFgAnsi('mdQuote')}▏ Glow unavailable (${terminalText(reason)}); showing raw Markdown. Install glow for formatted reports.\u001b[39m`;
   const body = terminalText(markdown).split('\n').flatMap((line) =>
     wrapTextWithAnsi(line || ' ', width)
   );
