@@ -136,7 +136,7 @@ function piThemeModulePath(): string {
     const candidate = join(directory, relative);
     if (existsSync(candidate)) return candidate;
   }
-  throw new Error('pi-coding-agent is not installed; run `just test-deps`.');
+  throw new Error('pi-coding-agent is not installed; run `npm ci`.');
 }
 
 /** The `system` theme exactly as Pi builds it for this terminal, via Pi's own theme module. */

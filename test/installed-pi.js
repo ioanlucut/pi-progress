@@ -49,5 +49,6 @@ export function installedPiAliases() {
   return {
     [PACKAGE_NAME]: piDirectory,
     '@earendil-works/pi-ai': resolvePackageFrom(piDirectory, '@earendil-works/pi-ai'),
+    '@earendil-works/pi-tui': resolvePackageFrom(piDirectory, '@earendil-works/pi-tui'),
   };
 }
