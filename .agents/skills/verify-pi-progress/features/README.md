@@ -1,20 +1,20 @@
-# `/istack-progress` verification map
+# `/progress` verification map
 
-The maintained source for proving what a person sees when they run `/istack-progress`. Read this index, then the feature file, then drive it with `progress-verify` (see `../SKILL.md`).
+The maintained source for proving what a person sees when they run `/progress`. Read this index, then the feature file, then drive it with `progress-verify` (see `../SKILL.md`).
 
 ## Baseline preconditions
 
 - `progress-verify launch` ran and `progress-verify doctor` says `ok`.
-- The instance is Pi on the private tmux server `istack-progress-verify`, session `progress-verify`, 160×24, in the fixture repo `/tmp/istack-progress-verify/fixture`.
+- The instance is Pi on the private tmux server `pi-progress-verify`, session `progress-verify`, 160×24, in the fixture repo `/tmp/progress-verify/fixture`.
 - The fixture has commit `feat: CSV parser`, an untracked `src/writer.ts`, and `docs/csv-export/task_plan.md` with `- [x] CSV parser`, `- [ ] CSV writer`, and `- [ ] Document the export command`.
 - The model is `claude-code/claude-haiku-5-5`, an extension-provided provider, unless `PROGRESS_VERIFY_MODEL` says otherwise.
 - `~/.agents/skills/show-me/SKILL.md` exists. `glow` is on PATH, except after `launch --no-glow`.
 
 ## Driving conventions
 
-- `t` below means `tmux -L istack-progress-verify`. Read the screen with `t capture-pane -p -t progress-verify`.
+- `t` below means `tmux -L pi-progress-verify`. Read the screen with `t capture-pane -p -t progress-verify`.
 - Type commands with `t send-keys -t progress-verify -l '<text>'`, wait 1 s, then send `t send-keys -t progress-verify Enter`. Pi's editor drops an Enter that arrives in the same burst as the text.
-- Wait on screen strings, never on fixed sleeps: `◆ istack-progress`, `Reading the session, Git, and plan evidence`, `j/k scroll`, `✗ `.
+- Wait on screen strings, never on fixed sleeps: `◆ progress`, `Reading the session, Git, and plan evidence`, `j/k scroll`, `✗ `.
 - Model calls are real. Never stub `ctx.modelRegistry` for a proof; that is what the unit tests do.
 - One instance at a time. Never send keys to the person's own Pi or tmux.
 

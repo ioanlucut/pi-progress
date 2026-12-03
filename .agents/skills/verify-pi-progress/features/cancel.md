@@ -21,8 +21,8 @@ Preconditions:
 - Baseline preconditions from the index.
 
 - **Journey.** Run `$V drive cancel`. It prints `PASS cancel …`.
-- **Answer.** If a panel is open, Escape closes it. `evidence/cancel-closed.txt` has no `◆ istack-progress`.
-- **Pending.** Run `/istack-progress`, wait for the spinner (`evidence/cancel-pending.txt`), and press Escape. `evidence/cancel-escaped.txt` has no panel.
+- **Answer.** If a panel is open, Escape closes it. `evidence/cancel-closed.txt` has no `◆ progress`.
+- **Pending.** Run `/progress`, wait for the spinner (`evidence/cancel-pending.txt`), and press Escape. `evidence/cancel-escaped.txt` has no panel.
 - **No late result.** After 15 s, `evidence/cancel-late.txt` has no panel and no `✗ `.
 
 ## Gotchas

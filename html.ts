@@ -2,17 +2,32 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-/** ANSI rows rendered as a MonoLisaCode page: the "next rung up" from the terminal panel, and the preview's output. */
+/** ANSI rows rendered as a terminal-like page: the "next rung up" from the terminal panel, and the preview's output. */
 
 export type Rgb = { b: number; g: number; r: number };
 
 const SGR = /\u001b\[([0-9;]*)m/g;
-const FONT_FACES: ReadonlyArray<{ file: string; style: string; weight: number }> = [
-  { file: 'MonoLisaCode-Regular.ttf', style: 'normal', weight: 400 },
-  { file: 'MonoLisaCode-Italic.ttf', style: 'italic', weight: 400 },
-  { file: 'MonoLisaCode-Bold.ttf', style: 'normal', weight: 700 },
-  { file: 'MonoLisaCode-BoldItalic.ttf', style: 'italic', weight: 700 },
+const FONT_FACES: ReadonlyArray<{ suffix: string; style: string; weight: number }> = [
+  { suffix: 'Regular', style: 'normal', weight: 400 },
+  { suffix: 'Italic', style: 'italic', weight: 400 },
+  { suffix: 'Bold', style: 'normal', weight: 700 },
+  { suffix: 'BoldItalic', style: 'italic', weight: 700 },
 ];
+const FALLBACK_FONTS = 'ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace';
+
+/** The page font: `$PI_PROGRESS_FONT` (a family name) with its `$PI_PROGRESS_FONT_FEATURES`, else the system monospace. */
+export type PageFont = { family?: string; features?: string };
+
+export function pageFontFromEnv(env: NodeJS.ProcessEnv = process.env): PageFont {
+  return { family: env.PI_PROGRESS_FONT?.trim() || undefined, features: env.PI_PROGRESS_FONT_FEATURES?.trim() || undefined };
+}
+
+/** Where user-installed fonts live on this OS. */
+export function userFontDirectories(platform: NodeJS.Platform = process.platform, home = homedir()): string[] {
+  if (platform === 'darwin') return [join(home, 'Library', 'Fonts')];
+  if (platform === 'win32') return [join(home, 'AppData', 'Local', 'Microsoft', 'Windows', 'Fonts')];
+  return [join(home, '.local', 'share', 'fonts'), join(home, '.fonts')];
+}
 
 type Style = {
   bg?: string;
@@ -106,18 +121,27 @@ export function ansiLineToHtml(line: string, palette: Rgb[] = []): string {
   return html + spanFor(style, line.slice(last));
 }
 
-/** MonoLisaCode faces from `~/Library/Fonts`, inlined so the page needs no local font access; a missing face is skipped. */
-export async function fontFaceCss(): Promise<string> {
+/** The family's `<Family>-<Style>.ttf` faces from the user font folder, inlined so the page needs no font access; a missing face is skipped. */
+export async function fontFaceCss(family: string | undefined, directories = userFontDirectories()): Promise<string> {
+  if (!family) return '';
+  const file = family.replaceAll(/\s+/g, '');
   const faces: string[] = [];
   for (const face of FONT_FACES) {
-    try {
-      const data = await readFile(join(homedir(), 'Library', 'Fonts', face.file));
-      faces.push(`@font-face{font-family:"MonoLisaCode";font-style:${face.style};font-weight:${String(face.weight)};src:url(data:font/ttf;base64,${data.toString('base64')}) format("truetype")}`);
-    } catch {
-      // The family stack falls through to JetBrains Mono or Menlo.
+    for (const directory of directories) {
+      try {
+        const data = await readFile(join(directory, `${file}-${face.suffix}.ttf`));
+        faces.push(`@font-face{font-family:${cssString(family)};font-style:${face.style};font-weight:${String(face.weight)};src:url(data:font/ttf;base64,${data.toString('base64')}) format("truetype")}`);
+        break;
+      } catch {
+        // Try the next folder; the family stack falls through to the system monospace.
+      }
     }
   }
   return faces.join('\n');
+}
+
+function cssString(value: string): string {
+  return `"${value.replaceAll(/["\\<>\n]/g, '')}"`;
 }
 
 export type HtmlPage = {
@@ -127,20 +151,24 @@ export type HtmlPage = {
   palette?: Rgb[];
   rows: string[];
   title: string;
+  font?: PageFont;
 };
 
-/** A self-contained page that shows the rows as a terminal would: one `<pre>`, cell-height backgrounds, Ghostty's font features. */
+/** A self-contained page that shows the rows as a terminal would: one `<pre>` and cell-height backgrounds. */
 export async function renderHtmlPage(page: HtmlPage): Promise<string> {
+  const font = page.font ?? pageFontFromEnv();
+  const family = font.family ? `${cssString(font.family)},${FALLBACK_FONTS}` : FALLBACK_FONTS;
+  const features = font.features ? `;font-feature-settings:${font.features.replaceAll(/[;{}<>]/g, '')}` : '';
   const body = page.rows.map((row) => ansiLineToHtml(row, page.palette ?? [])).join('\n');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(page.title)}</title>
 <style>
-${await fontFaceCss()}
+${await fontFaceCss(font.family)}
 :root{color-scheme:dark light}
 html,body{margin:0;background:${rgbToCss(page.background)}}
 body{padding:16px;color:${rgbToCss(page.foreground)}}
-pre{margin:0;font:15px/1.45 "MonoLisaCode","JetBrains Mono",Menlo,monospace;font-feature-settings:"dlig","ss01","calt";white-space:pre;tab-size:2}
+pre{margin:0;font:15px/1.45 ${family}${features};white-space:pre;tab-size:2}
 /* inline-block lets a span's background fill the whole cell height, as a terminal cell does */
 pre span{display:inline-block;vertical-align:top}
 </style></head><body><pre>${body}</pre></body></html>

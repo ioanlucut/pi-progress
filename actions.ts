@@ -10,7 +10,7 @@ import { renderHtmlPage } from './html.js';
 export type PanelActions = {
   /** Put the report's Markdown on the clipboard. */
   copy(markdown: string): Promise<void>;
-  /** Open the rendered rows as a MonoLisaCode page in the browser: the next rung up from the terminal. */
+  /** Open the rendered rows as an HTML page in the browser: the next rung up from the terminal. */
   open(rows: string[], theme: Theme, title: string): Promise<void>;
 };
 
@@ -24,9 +24,28 @@ function run(command: string, args: string[], stdin?: string): Promise<void> {
   });
 }
 
+type Command = { command: string; args: string[] };
+
+/** The clipboard writer for this OS: `pbcopy`, `clip`, then `wl-copy` or `xclip` on Linux. */
+export function clipboardCommand(platform: NodeJS.Platform, env: NodeJS.ProcessEnv = process.env): Command {
+  if (platform === 'darwin') return { command: 'pbcopy', args: [] };
+  if (platform === 'win32') return { command: 'clip', args: [] };
+  return env.WAYLAND_DISPLAY
+    ? { command: 'wl-copy', args: [] }
+    : { command: 'xclip', args: ['-selection', 'clipboard'] };
+}
+
+/** The command that opens a file in the default app for this OS. */
+export function openCommand(platform: NodeJS.Platform, path: string): Command {
+  if (platform === 'darwin') return { command: 'open', args: [path] };
+  if (platform === 'win32') return { command: 'cmd', args: ['/c', 'start', '', path] };
+  return { command: 'xdg-open', args: [path] };
+}
+
 export const defaultActions: PanelActions = {
   async copy(markdown) {
-    await run('pbcopy', [], markdown);
+    const { command, args } = clipboardCommand(process.platform);
+    await run(command, args, markdown);
   },
   async open(rows, theme, title) {
     const surface = theme.colors.toolPendingBg;
@@ -40,9 +59,10 @@ export const defaultActions: PanelActions = {
       rows,
       title,
     });
-    const directory = await mkdtemp(join(tmpdir(), 'istack-progress-'));
+    const directory = await mkdtemp(join(tmpdir(), 'pi-progress-'));
     const path = join(directory, 'report.html');
     await writeFile(path, html, 'utf8');
-    await run('open', [path]);
+    const { command, args } = openCommand(process.platform, path);
+    await run(command, args);
   },
 };

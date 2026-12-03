@@ -5,13 +5,13 @@ From a finished report, the person presses `y` to copy the report's Markdown or 
 ## Sub-features
 
 - `action-copy` `y` puts the report's Markdown on the macOS clipboard (`pbcopy`).
-- `action-open` `o` writes `report.html` (MonoLisaCode, terminal colors) to a new `$TMPDIR/istack-progress-*/` and opens it.
+- `action-open` `o` writes `report.html` (terminal colors, `$PI_PROGRESS_FONT`) to a new `$TMPDIR/progress-*/` and opens it.
 - `action-notice` each action shows its notice in the footer, then the key hints come back.
 - `action-pending-noop` `y` and `o` do nothing while the report is pending or failed.
 
 ## How to get to it (user POV)
 
-- Open a report with `/istack-progress`, wait for the answer, then press `y` or `o`.
+- Open a report with `/progress`, wait for the answer, then press `y` or `o`.
 
 ## Driving it with progress-verify
 
@@ -21,8 +21,8 @@ Preconditions:
 
 - **Journey.** Run `$V drive actions`. It prints `PASS actions (y copied N bytes, o wrote <path>)`.
 - **Copy.** Press `y`. `evidence/actions-copied.txt` holds `Markdown copied`. `evidence/clipboard.md` is not empty and holds `writer`. The person's clipboard is restored afterwards.
-- **Open.** Press `o`. `evidence/actions-opened.txt` holds `Opened in the browser`. `evidence/report.html` is a copy of the new page, and its title holds `istack-progress`.
-- **Pending no-op by hand.** Run `/istack-progress`, press `y` while the spinner shows, and confirm no `Markdown copied` appears.
+- **Open.** Press `o`. `evidence/actions-opened.txt` holds `Opened in the browser`. `evidence/report.html` is a copy of the new page, and its title holds `progress`.
+- **Pending no-op by hand.** Run `/progress`, press `y` while the spinner shows, and confirm no `Markdown copied` appears.
 
 ## Gotchas
 

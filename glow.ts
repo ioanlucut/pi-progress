@@ -7,7 +7,7 @@ import type {
   ThemeColor,
 } from '@earendil-works/pi-coding-agent';
 import { wrapTextWithAnsi } from '@earendil-works/pi-tui';
-import { terminalText } from '../../_shared/terminal.js';
+import { terminalText } from './terminal.js';
 
 export type GlowStyle = 'dark' | 'light';
 
@@ -281,7 +281,7 @@ export type GlowRenderOptions = {
 };
 
 async function writeStyleFile(style: Record<string, unknown>): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'istack-progress-'));
+  const directory = await mkdtemp(join(tmpdir(), 'pi-progress-'));
   const path = join(directory, 'style.json');
   await writeFile(path, JSON.stringify(style), 'utf8');
   return path;

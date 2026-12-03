@@ -24,13 +24,13 @@ import {
   type RenderMarkdown,
   renderMarkdownWithGlow,
 } from './glow.js';
-import { terminalText } from '../../_shared/terminal.js';
+import { terminalText } from './terminal.js';
 
 const MAX_HEIGHT_RATIO = 0.85;
 const PANEL_PADDING = 3;
 const FIXED_FRAME_ROWS = 4;
 const PENDING_TEXT = 'Reading the session, Git, and plan evidence…';
-const TITLE = 'istack-progress';
+const TITLE = 'progress';
 const FOOTER_HINT = 'j/k scroll · n/p section · o html · y copy · esc';
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const SPINNER_INTERVAL_MS = 80;

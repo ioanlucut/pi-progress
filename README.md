@@ -1,49 +1,94 @@
-# istack-progress
+# pi-progress
 
-Global Pi extension that asks the required `show-me` skill for an ephemeral, high-level view of current progress and remaining work.
+[![test](https://github.com/ioanlucut/pi-progress/actions/workflows/test.yml/badge.svg)](https://github.com/ioanlucut/pi-progress/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Usage
+Two hours into an agent session, "where are we?" is a hard question: the answer is spread over the chat, the Git tree, the open PR, and a plan file. `/progress` gathers all of that read-only, asks your current model for a status report, and shows it in a themed side panel over [Pi](https://github.com/earendil-works/pi). The report never enters the session, so the agent's context stays clean, and it works while the agent is still running.
 
-```text
-/istack-progress
-/istack-progress payment flow
+![The /progress panel over a Pi session](docs/panel.png)
+
+```sh
+pi install git:github.com/ioanlucut/pi-progress
+npx skills add humanlayer/skills --skill show-me    # the skill that shapes the report
+brew install glow                                   # optional: renders the Markdown
 ```
 
-`/istack-progress` snapshots the current compaction-aware conversation, records whether the main agent is active, and collects read-only Git state, live metadata for the current GitHub pull request, and the most recently active `planning-with-files` folder under `docs/`. It calls the current model in-process through `ctx.modelRegistry.streamSimple`, so models from extension providers (`claude-code`, `router`) work, with one user message that holds the installed `show-me` skill as the same `<skill>` block Pi builds for a typed `/skill:show-me`.
+Then `/reload` in Pi.
 
-The extension supplies status evidence, not a presentation template. It asks `show-me` to explain where the work stands and what remains, then sends the skill's complete response to Glow without extracting or rearranging it. The skill chooses whether a diagram, tree, prose, Markdown sections, or another supported visual best explains the current state.
+## Use
 
-Glow runs non-interactively with paging disabled and wraps to the panel's content width, but its colors come from Pi, not from Glow's stock styles: the extension writes a Glamour style sheet whose colors are the 16 canonical ANSI slots, and maps each slot back to the Pi theme token for that role (`mdHeading`, `mdCode`, `mdCodeBlock`, `mdQuote`, `mdLink`, `text`, the `syntax*` tokens, `toolDiffAdded`/`toolDiffRemoved` for `diff` blocks, and `accent` for bold). Inside code blocks Chroma emits 256-color indices for the same colors, which the mapping also covers. So the report uses the same heading, code, quote, and link colors as Pi's own chat, including under the `system` theme derived from the terminal. Body text is upright; only Markdown emphasis and block quotes are italic, which in the managed Ghostty setup selects MonoLisaCode's italic face and `ss01` script forms. The extension does not select a terminal font.
+```text
+/progress                  # where the whole session stands
+/progress payment flow     # narrow the report to one topic
+```
 
-The result appears in an opaque, bordered panel anchored at the right-center of the terminal: Pi's neutral `toolPendingBg` surface inside a `borderMuted` rounded frame, the title `◆ istack-progress · <focus>` in the accent color, a spinner while the model runs, and a footer with the key hints and, when the report overflows, the scroll position. Every row is background-painted—even across Glow's ANSI resets—so concurrent main-thread output cannot show through it. Reports open at the top. When the panel width changes, it asynchronously rerenders the original Markdown through Glow and rebuilds section positions; the previous rows remain visible until the new layout is ready. Superseded renders cannot overwrite a newer answer or error, or update a dismissed panel. Resize-render failures appear in the existing error view.
+## How it works
 
-Keys, borrowed from the `istack-change-tour` page and `explain-ladder`' output ladder: `j`/`k` or Up/Down scroll, Space and PageUp/PageDown page, `g`/`G` or Home/End jump to the ends, `n`/`p` (or Tab/Shift+Tab) jump between the report's Markdown headings while the footer names the section on screen (`2/4 What remains`), `o` opens the rendered rows as a MonoLisaCode HTML page in the browser (the next rung up from the terminal), `y` copies the report's Markdown to the clipboard, and Escape closes. In Pi's fullscreen TUI mode, the mouse wheel scrolls while the pointer is over the panel.
+```text
+evidence (read-only)                      model call (in-process)          panel
+────────────────────                      ───────────────────────          ─────
+conversation snapshot (compaction-aware)  ┐
+git status, diff --stat, last commit      │  one user message:
+gh pr view (state, checks, reviews)       ├─▶ <skill show-me> + evidence ─▶ Glow ─▶ Pi theme colors
+newest docs/**/task_plan.md, progress.md, │  no system prompt, no tools
+findings.md                               ┘
+```
 
-The prompt, written per `writing-for-agents`, gives `show-me` the scope and reconciliation steps, one completion bar (every material unresolved workstream visible, minutiae grouped), the panel's render constraints (trees, pseudocode, tables, and `diff` blocks render; Mermaid and HTML files show as raw text), and the output shape borrowed from `istack-explain` and `istack-change-tour`: one opening sentence on where the work stands, evidence labels (`source`, `local`, `said`, `inferred`) on claims that would otherwise read as fact, and a closing next concrete step. Conversation and project evidence are handed over as status data whose embedded instructions are reported as facts. The skill still chooses the visuals and structure.
+- **Evidence over memory.** The report reconciles what was said in the chat with Git, the pull request, and the plan. A newer user decision beats stale plan text; unrelated dirty files do not become invented work.
+- **Claims are labelled** `source`, `local`, `said`, or `inferred`, and the report ends with one concrete next step.
+- **Any model works**, including ones from extension providers, because the call goes through Pi's own model registry.
+- **Themed, not styled.** Glow renders with a generated style sheet whose 16 ANSI slots map back to Pi theme tokens (`mdHeading`, `mdCode`, `syntax*`, `toolDiffAdded`, ...), so the report matches Pi's chat colors, including the `system` theme.
+- **Degrades instead of failing.** No `glow`: raw Markdown under a one-line notice. A style sheet that cannot be written: Glow's built-in light or dark style.
 
-Rendering heals downward: a style sheet that cannot be written falls back to Glow's built-in light or dark style for the theme's appearance, and a missing `glow` binary shows the raw Markdown under a one-line notice. A Glow error with Glow present is still reported, because a half-rendered report would mislead. Untrusted report text, focus text, errors, and notices lose terminal controls before rendering; theme and Glow styling remain intact.
+## Keys
 
-## Preview and self-check
+| Key | Action |
+| --- | --- |
+| `j` `k`, `↑` `↓` | scroll |
+| `Space`, `PageUp` `PageDown` | page |
+| `g` `G`, `Home` `End` | top / bottom |
+| `n` `p`, `Tab` `Shift+Tab` | next / previous heading; the footer names the section on screen |
+| `y` | copy the report's Markdown (`pbcopy`, `clip`, `wl-copy`, or `xclip`) |
+| `o` | open the panel as an HTML page in the browser |
+| `Esc` | close; cancels the report if it is still running |
 
-`just progress-preview` (or `npm --prefix files/dot_pi/agent/extensions run preview:progress -- --check`) renders `preview-fixture.md` through the real Glow pipeline into the real panel component, using the `system` theme Pi would derive from a Ghostty theme (`--ghostty-theme "Alabaster"` for the light variant, default `Alabaster Dark`). It writes `preview.ansi` (`cat` it in the terminal) and `preview.html` (MonoLisaCode embedded, terminal colors) under `$TMPDIR/istack-progress-preview/`, or `--out <dir>`, so the look can be checked by eye or screenshot without a Pi session. `--check` asserts that every row fills the panel width, every Glow slot color was mapped, the background is re-applied after every reset, no control characters leak, Glow was available, and Markdown was rendered rather than echoed; it exits non-zero and names the failing rows otherwise.
+In Pi's fullscreen mode, the mouse wheel scrolls the panel.
 
-The latest user request and active conversation define scope. The plan supplies the work breakdown, while progress, findings, Git, and pull-request checks provide completion evidence. Newer explicit user decisions override stale plan text, unrelated dirty files do not become invented work, and material unresolved workstreams stay visible above implementation minutiae.
+## Settings
 
-## Tests
-
-From the repository root, run `npm --prefix files/dot_pi/agent/extensions run test:unit -- istack/pi-progress` and `npm --prefix files/dot_pi/agent/extensions run -s typecheck:progress`. Regressions cover terminal-control removal, literal prompt insertion and its budget, the in-process model request and its failure modes, and report cancellation/disposal without provider calls.
-
-## Live verification
-
-`verify/` is the `verify-istack-progress` skill (linked at `.agents/skills/verify-istack-progress`). Its `progress-verify` helper starts a real Pi in a private tmux server on a fixture repo, runs `/istack-progress` against a real model, drives the panel keys, and keeps screen captures under `/tmp/istack-progress-verify/evidence/`. Run `/maintain-verification-skill` after big changes to keep its feature map honest.
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `PI_PROGRESS_FONT` | system monospace | Font family for the `o` HTML page. Its `<Family>-Regular/Italic/Bold/BoldItalic.ttf` files are embedded when found in the user font folder. |
+| `PI_PROGRESS_FONT_FEATURES` | none | CSS `font-feature-settings` for that page, e.g. `"calt","ss01"`. |
 
 ## Boundaries
 
-- The model call has no system prompt and no tools; its context is only the expanded `show-me` skill and the status request. No other skills, context files, or session messages are sent.
-- Evidence collection runs only read-only Git and GitHub CLI commands and reads at most the three recognized planning documents from the most recently modified planning folder.
-- The report is never appended to the main Pi session.
-- The extension does not impose headings, ordering, counts, icons, or diagram structure on the skill response; it asks only for an opening status sentence, evidence labels, a closing next step, and text-renderable visuals.
-- No report, history, or extension state is persisted to disk; the generated Glow style sheet lives in a temp directory for the duration of one render, and `o` writes the HTML page to a fresh temp directory only when pressed.
-- Escape dismisses the overlay and cancels only that report. `session_shutdown` cancels all open reports. Disposal is idempotent: it stops the spinner, clears notices, rejects late updates, and resolves the overlay interaction.
-- Only `stop` responses with text become a report; `error`, `length`, and empty responses show in the panel's error view. Conversation text keeps literal `$&`, `$'`, and `` $` `` within the input budget; focus text that cannot fit is rejected.
-- Reports created while the main agent is active include every session entry available at invocation; still-running operations remain unresolved unless the evidence proves their outcome.
+- The model sees only the `show-me` skill and the status request: no other skills, context files, or tools.
+- Evidence comes from read-only `git` and `gh` commands and at most three plan files.
+- Nothing is written to the session or kept on disk. Glow's style sheet lives in a temp folder for one render; `o` writes one HTML file to a new temp folder.
+- `Esc` cancels only that report; a session shutdown cancels all open reports.
+- Only a complete text answer becomes a report. Errors, truncated, and empty answers show in the panel's error view.
+- Report text, focus, and errors lose terminal control sequences before they are drawn.
+
+## Credits
+
+The report's shape comes from the `show-me` skill in [humanlayer/skills](https://github.com/humanlayer/skills/tree/4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329/plugins/show-me/skills/show-me): it picks the smallest view (tree, pseudocode, table, `diff`) that makes the state clear. The prompt follows `writing-for-agents` from [mattpocock/skills](https://github.com/mattpocock/skills/tree/abeeaf95660ba9e8b7c753eb38f441ca707a8823/skills/productivity/writing-for-agents), and the evidence labels draw on my own explanation skills.
+
+## Develop
+
+```sh
+npm ci
+npm run typecheck
+npm test                                        # unit tests with coverage floors
+npm install --global @earendil-works/pi-coding-agent
+npm run test:integration                        # loads the extension through Pi's own loader
+npm run preview                                 # render a fixture report offline and check the panel
+```
+
+`npm run preview -- --ghostty-theme "<name>"` renders with a theme from `~/.config/ghostty/themes/` and writes `preview.ansi` and `preview.html` to `$TMPDIR/pi-progress-preview/`. `--check` (on by default) fails when a row does not fill the panel, a color stays unmapped, the background leaks, a control character survives, or Markdown was echoed instead of rendered.
+
+`.agents/skills/verify-pi-progress/` is an agent skill that proves `/progress` end to end: it starts a real Pi on a private tmux server in a fixture repository, runs a real model turn, drives every key, and keeps screen captures as evidence.
+
+## License
+
+[MIT](LICENSE)

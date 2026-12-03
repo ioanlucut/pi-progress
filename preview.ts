@@ -1,9 +1,9 @@
 /**
- * Offline preview and self-check for the `/istack-progress` panel.
+ * Offline preview and self-check for the `/progress` panel.
  *
  * Builds the same `system` theme Pi derives from the terminal (from a Ghostty theme file), renders
  * `preview-fixture.md` through the real Glow pipeline into the real panel component, and writes the
- * result as `preview.ansi` (for `cat`) and `preview.html` (MonoLisaCode, terminal colors) so the look
+ * result as `preview.ansi` (for `cat`) and `preview.html` (terminal colors, `$PI_PROGRESS_FONT`) so the look
  * can be checked by eye or screenshot without a running Pi session. `--check` also asserts the
  * invariants the panel relies on and exits non-zero when one breaks.
  *
@@ -48,7 +48,7 @@ function parseOptions(argv: string[]): Options {
     fixture: join(HERE, 'preview-fixture.md'),
     focus: 'checkout flow',
     ghosttyTheme: 'Alabaster Dark',
-    out: join(tmpdir(), 'istack-progress-preview'),
+    out: join(tmpdir(), 'pi-progress-preview'),
     rows: 44,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -274,7 +274,7 @@ function backdropRows(theme: Theme, cols: number, rows: number): string[] {
     theme.fg('text', 'The jitter now spreads retries over 200–800 ms and the budget caps at five'),
     theme.fg('text', 'attempts. Tests cover the cap, the spread, and the idempotency header.'),
     '',
-    theme.fg('accent', '● ') + theme.fg('text', '/istack-progress checkout flow'),
+    theme.fg('accent', '● ') + theme.fg('text', '/progress checkout flow'),
   ];
   const lines: string[] = [];
   for (let row = 0; row < rows; row += 1) {
@@ -324,7 +324,7 @@ async function main(): Promise<void> {
   const ansiPath = join(options.out, 'preview.ansi');
   const htmlPath = join(options.out, 'preview.html');
   await writeFile(ansiPath, `${rows.join(`${ANSI_RESET}\n`)}${ANSI_RESET}\n`, 'utf8');
-  await writeHtml(htmlPath, rows, ghostty, `istack-progress · ${options.ghosttyTheme}`);
+  await writeHtml(htmlPath, rows, ghostty, `progress · ${options.ghosttyTheme}`);
 
   console.log(`theme   ${options.ghosttyTheme} → Pi system theme (${theme.appearance})`);
   console.log(`panel   ${String(lines.length)} rows × ${String(width)} cols in a ${String(options.cols)}×${String(options.rows)} terminal`);

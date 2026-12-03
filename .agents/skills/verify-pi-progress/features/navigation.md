@@ -13,7 +13,7 @@ When the report is taller than the panel, the person scrolls it with Vim-style a
 
 ## How to get to it (user POV)
 
-- Open a report with `/istack-progress`, wait for the answer, then press the keys while the panel is open.
+- Open a report with `/progress`, wait for the answer, then press the keys while the panel is open.
 
 ## Driving it with progress-verify
 

@@ -58,7 +58,7 @@ function createHarness(terminalRows = 40) {
   };
 }
 
-describe('istack-progress terminal overlay', () => {
+describe('progress terminal overlay', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -91,7 +91,7 @@ describe('istack-progress terminal overlay', () => {
       theme,
       abortController.signal,
     );
-    expect(rendered).toContain('◆ istack-progress');
+    expect(rendered).toContain('◆ progress');
     expect(rendered).toContain('· checkout flow');
     expect(rendered).not.toContain('```');
     expect(rendered).toContain('PAY-1477');
@@ -99,7 +99,7 @@ describe('istack-progress terminal overlay', () => {
     expect(rendered).toContain('Merge and deploy remain');
     expect(rendered).toContain('delivery is not.');
     expect(rendered).not.toContain('\u001b[3m');
-    expect(theme.fg).toHaveBeenCalledWith('accent', expect.stringContaining('istack-progress'));
+    expect(theme.fg).toHaveBeenCalledWith('accent', expect.stringContaining('progress'));
     expect(requestRender).toHaveBeenCalled();
   });
 
@@ -261,7 +261,7 @@ describe('istack-progress terminal overlay', () => {
     const [rows, openTheme, title] = actions.open.mock.calls[0] as unknown as [string[], unknown, string];
     expect(rows[0]).toMatch(/^╭/);
     expect(openTheme).toBe(theme);
-    expect(title).toBe('istack-progress · focus');
+    expect(title).toBe('progress · focus');
   });
 
   it('reflows at the new width, retains trailing text, and rebuilds section jumps', async () => {
@@ -479,7 +479,7 @@ describe('istack-progress terminal overlay', () => {
     panel?.handleInput('o');
     await vi.waitFor(() => expect(actions.open).toHaveBeenCalledOnce());
     const openCall = actions.open.mock.calls[0] as unknown as [string[], unknown, string];
-    expect(openCall[2]).toBe('istack-progress · focus text');
+    expect(openCall[2]).toBe('progress · focus text');
     actions.copy.mockRejectedValueOnce(new Error(`copy${control} failed`));
     panel?.handleInput('y');
     await vi.waitFor(() => expect(panel?.render(100).join('\n')).toContain('copy failed'));

@@ -6,9 +6,9 @@ import type {
 import type { RenderMarkdown } from './glow.js';
 import { showProgressOverlay } from './overlay.js';
 import { generateWhereReport, snapshotConversation } from './report.js';
-import { terminalText } from '../../_shared/terminal.js';
+import { terminalText } from './terminal.js';
 
-const COMMAND_NAME = 'istack-progress';
+const COMMAND_NAME = 'progress';
 const SHOW_ME_SKILL_NAME = 'show-me';
 
 function findShowMeSkill(ctx: ExtensionCommandContext): Skill {
@@ -17,7 +17,7 @@ function findShowMeSkill(ctx: ExtensionCommandContext): Skill {
   );
   if (!skill) {
     throw new Error(
-      '/istack-progress requires the show-me skill to be available in this session.',
+      '/progress requires the show-me skill. Install it with: npx skills add humanlayer/skills --skill show-me',
     );
   }
   return skill;
@@ -42,13 +42,13 @@ export function registerProgress(
     handler: async (args, ctx) => {
       if (ctx.mode !== 'tui') {
         ctx.ui.notify(
-          '/istack-progress requires interactive terminal mode.',
+          '/progress requires interactive terminal mode.',
           'error',
         );
         return;
       }
       if (!ctx.model) {
-        ctx.ui.notify('/istack-progress requires an active model.', 'error');
+        ctx.ui.notify('/progress requires an active model.', 'error');
         return;
       }
 
