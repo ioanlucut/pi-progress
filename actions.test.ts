@@ -29,6 +29,10 @@ describe('platform commands', () => {
     await expect(run('pi-progress-no-such-tool', [])).rejects.toThrow('pi-progress-no-such-tool not found');
   });
 
+  it('ignores the closed pipe of a tool that exits without reading', async () => {
+    await expect(run('sh', ['-c', 'exit 0'], 'x'.repeat(1_000_000))).resolves.toBeUndefined();
+  });
+
   it('reports a failing tool', async () => {
     await expect(run('sh', ['-c', 'exit 3'])).rejects.toThrow('sh exited with 3');
   });

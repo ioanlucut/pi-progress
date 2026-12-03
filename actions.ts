@@ -42,6 +42,8 @@ export function run(command: string, args: string[], stdin?: string, timeoutMs =
       if (code === 0) resolve();
       else reject(new Error(`${command} exited with ${String(code)}`));
     });
+    // A tool that exits before reading its input closes the pipe; its exit code is the result, not the write error.
+    child.stdin?.on('error', () => {});
     if (stdin !== undefined) child.stdin?.end(stdin);
   });
 }
