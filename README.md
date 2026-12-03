@@ -1,9 +1,11 @@
 # pi-progress
 
-[![test](https://github.com/ioanlucut/pi-progress/actions/workflows/test.yml/badge.svg)](https://github.com/ioanlucut/pi-progress/actions/workflows/test.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+Where does a long agent session stand? `/progress` reads the chat, Git, the open pull request, and the plan, then shows a status report in a side panel over [Pi](https://github.com/earendil-works/pi).
 
-Two hours into an agent session, "where are we?" is a hard question: the answer is spread over the chat, the Git tree, the open PR, and a plan file. `/progress` gathers all of that read-only, asks your current model for a status report, and shows it in a themed side panel over [Pi](https://github.com/earendil-works/pi). The report never enters the session, so the agent's context stays clean, and it works while the agent is still running.
+```text
+chat + git + PR + plan files ──▶ one model call, no tools ──▶ themed side panel
+        (read-only)                                            (session unchanged)
+```
 
 ![The /progress panel over a Pi session](docs/panel.png)
 
@@ -14,6 +16,11 @@ brew install glow                                   # optional: renders the Mark
 ```
 
 Then `/reload` in Pi.
+
+[![test](https://github.com/ioanlucut/pi-progress/actions/workflows/test.yml/badge.svg)](https://github.com/ioanlucut/pi-progress/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+The answer to "where are we?" is spread over the chat, the Git tree, the pull request, and a plan file. The report gathers it in one view, never enters the session, so the agent's context stays clean, and works while the agent is still running.
 
 ## Use
 
@@ -72,7 +79,7 @@ In Pi's fullscreen mode, the mouse wheel scrolls the panel.
 
 ## Credits
 
-The report's shape comes from the `show-me` skill in [humanlayer/skills](https://github.com/humanlayer/skills/tree/4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329/plugins/show-me/skills/show-me): it picks the smallest view (tree, pseudocode, table, `diff`) that makes the state clear. The prompt follows `writing-for-agents` from [mattpocock/skills](https://github.com/mattpocock/skills/tree/abeeaf95660ba9e8b7c753eb38f441ca707a8823/skills/productivity/writing-for-agents), and the evidence labels draw on my own explanation skills.
+The report's shape comes from the [show-me](https://github.com/humanlayer/skills/tree/4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329/plugins/show-me/skills/show-me) skill: it picks the smallest view (tree, pseudocode, table, `diff`) that makes the state clear. The prompt follows the [writing-for-agents](https://github.com/mattpocock/skills/tree/abeeaf95660ba9e8b7c753eb38f441ca707a8823/skills/productivity/writing-for-agents) skill, and the evidence labels draw on my own explanation skills.
 
 ## Develop
 
