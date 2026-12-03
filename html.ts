@@ -140,9 +140,13 @@ export async function fontFaceCss(family: string | undefined, directories = user
   return faces.join('\n');
 }
 
+/** A font family as a CSS string; quotes, backslashes, angle brackets, and every control character are dropped. */
 function cssString(value: string): string {
-  return `"${value.replaceAll(/["\\<>\n]/g, '')}"`;
+  return `"${value.replaceAll(/["\\<>\u0000-\u001f\u007f]/g, '')}"`;
 }
+
+/** `font-feature-settings` values such as `"ss01", "calt" 1`; anything else is ignored. */
+const FEATURE_SETTINGS = /^"[a-zA-Z0-9]{4}"(\s+(on|off|\d+))?(\s*,\s*"[a-zA-Z0-9]{4}"(\s+(on|off|\d+))?)*$/;
 
 export type HtmlPage = {
   background: Rgb;
@@ -158,7 +162,7 @@ export type HtmlPage = {
 export async function renderHtmlPage(page: HtmlPage): Promise<string> {
   const font = page.font ?? pageFontFromEnv();
   const family = font.family ? `${cssString(font.family)},${FALLBACK_FONTS}` : FALLBACK_FONTS;
-  const features = font.features ? `;font-feature-settings:${font.features.replaceAll(/[;{}<>]/g, '')}` : '';
+  const features = font.features && FEATURE_SETTINGS.test(font.features) ? `;font-feature-settings:${font.features}` : '';
   const body = page.rows.map((row) => ansiLineToHtml(row, page.palette ?? [])).join('\n');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

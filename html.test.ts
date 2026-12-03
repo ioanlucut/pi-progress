@@ -45,6 +45,17 @@ describe('progress HTML rendering', () => {
     expect(page).not.toContain('font-feature-settings');
   });
 
+  it('keeps CSS from the font settings out of the page', async () => {
+    const page = await renderHtmlPage({
+      background: { b: 0, g: 0, r: 0 }, foreground: { b: 255, g: 255, r: 255 }, rows: ['x'], title: 't',
+      font: { family: 'foo\r; color:red; } body { background:url(x) } /*', features: '"ss01"; } body { color:red }' },
+    });
+
+    expect(page).toContain('font:15px/1.45 "foo; color:red; } body { background:url(x) } /*",ui-monospace');
+    expect(page).not.toContain('\r');
+    expect(page).not.toContain('font-feature-settings');
+  });
+
   it('reads the font settings from the environment', () => {
     expect(pageFontFromEnv({ PI_PROGRESS_FONT: ' Fira Code ', PI_PROGRESS_FONT_FEATURES: '"calt"' })).toEqual({ family: 'Fira Code', features: '"calt"' });
     expect(pageFontFromEnv({ PI_PROGRESS_FONT: '' })).toEqual({ family: undefined, features: undefined });

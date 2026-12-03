@@ -58,11 +58,22 @@ launch() {
     path=$RUN/bin:$(printf '%s' "$PATH" | tr ':' '\n' | grep -vx "$dir" | paste -sd: -)
     touch "$RUN/no-glow"
   fi
+  # Another copy in Pi's packages would register /progress twice (/progress:1, /progress:2); load only this checkout
+  local other; other=$(python3 -c 'import json,os,sys
+ext = os.path.realpath(sys.argv[2])
+for p in json.load(open(sys.argv[1])).get("packages", []):
+    src = p if isinstance(p, str) else p.get("source", "")
+    if "pi-progress" in src and os.path.realpath(os.path.expanduser(src)) != ext: print(src)' "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/settings.json" "$EXT" 2>/dev/null || true)
+  [ -z "$other" ] || die "Pi's settings.json also loads pi-progress from $other; point it at $EXT or remove it while verifying"
+  local load=(-e "$EXT")
+  python3 -c 'import json,os,sys
+ext = os.path.realpath(sys.argv[2])
+sys.exit(0 if any(os.path.realpath(os.path.expanduser(p if isinstance(p, str) else p.get("source", ""))) == ext for p in json.load(open(sys.argv[1])).get("packages", [])) else 1)' "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/settings.json" "$EXT" 2>/dev/null && load=()
   # No HERDR_* or PI_* of the calling agent leaks in: the probe must not report to the caller's Herdr pane
   t new-session -d -s "$SESSION" -x 160 -y "$ROWS" -c "$FIXTURE" \
     env -u HERDR_ENV -u HERDR_PANE_ID -u HERDR_TAB_ID -u HERDR_WORKSPACE_ID -u HERDR_SOCKET_PATH \
     -u PI_SESSION_FILE -u PI_SESSION_ID -u PI_MODEL -u PI_PROVIDER -u PI_REASONING_LEVEL \
-    PATH="$path" pi -e "$EXT" --model "$MODEL" --session-dir "$RUN/pi-sessions"
+    PATH="$path" pi "${load[@]}" --model "$MODEL" --session-dir "$RUN/pi-sessions"
   local provider=${MODEL%%/*} id=${MODEL#*/}
   wait_for 60 "\\($provider\\) $id" || { capture launch-failed; die "Pi did not show ($provider) $id; read $EVIDENCE/launch-failed.txt"; }
   date +%s >"$RUN/started"

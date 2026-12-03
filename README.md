@@ -29,7 +29,7 @@ evidence (read-only)                      model call (in-process)          panel
 ────────────────────                      ───────────────────────          ─────
 conversation snapshot (compaction-aware)  ┐
 git status, diff --stat, last commit      │  one user message:
-gh pr view (state, checks, reviews)       ├─▶ <skill show-me> + evidence ─▶ Glow ─▶ Pi theme colors
+gh pr view (state, merge state, checks)   ├─▶ <skill show-me> + evidence ─▶ Glow ─▶ Pi theme colors
 newest docs/**/task_plan.md, progress.md, │  no system prompt, no tools
 findings.md                               ┘
 ```
@@ -37,7 +37,7 @@ findings.md                               ┘
 - **Evidence over memory.** The report reconciles what was said in the chat with Git, the pull request, and the plan. A newer user decision beats stale plan text; unrelated dirty files do not become invented work.
 - **Claims are labelled** `source`, `local`, `said`, or `inferred`, and the report ends with one concrete next step.
 - **Any model works**, including ones from extension providers, because the call goes through Pi's own model registry.
-- **Themed, not styled.** Glow renders with a generated style sheet whose 16 ANSI slots map back to Pi theme tokens (`mdHeading`, `mdCode`, `syntax*`, `toolDiffAdded`, ...), so the report matches Pi's chat colors, including the `system` theme.
+- **Themed, not styled.** Glow renders with a generated style sheet whose 16 ANSI slots map back to Pi theme tokens (`mdHeading`, `mdCode`, `syntax*`, `toolDiffAdded`, and the rest), so the report matches Pi's chat colors, including the `system` theme.
 - **Degrades instead of failing.** No `glow`: raw Markdown under a one-line notice. A style sheet that cannot be written: Glow's built-in light or dark style.
 
 ## Keys
@@ -59,7 +59,7 @@ In Pi's fullscreen mode, the mouse wheel scrolls the panel.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `PI_PROGRESS_FONT` | system monospace | Font family for the `o` HTML page. Its `<Family>-Regular/Italic/Bold/BoldItalic.ttf` files are embedded when found in the user font folder. |
-| `PI_PROGRESS_FONT_FEATURES` | none | CSS `font-feature-settings` for that page, e.g. `"calt","ss01"`. |
+| `PI_PROGRESS_FONT_FEATURES` | none | CSS `font-feature-settings` for that page, e.g. `"calt","ss01"`; any other syntax is ignored. |
 
 ## Boundaries
 

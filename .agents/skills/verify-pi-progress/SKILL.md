@@ -24,7 +24,7 @@ Everything runs through one helper in this directory:
 V=<clone>/.agents/skills/verify-pi-progress/progress-verify
 ```
 
-Isolation: the helper uses a **private tmux server** (`tmux -L pi-progress-verify`), a throwaway fixture repo, and its own Pi session dir under `/tmp/progress-verify/`. It removes the calling agent's `HERDR_*` and `PI_*` variables, so the probe never reports to your Herdr pane. The probe starts Pi with `-e <clone>`, so it runs the code in this checkout, including uncommitted edits, next to any copy Pi already loads. Only one instance at a time: `launch` refuses when one runs. Never drive your own Pi session.
+Isolation: the helper uses a **private tmux server** (`tmux -L pi-progress-verify`), a throwaway fixture repo, and its own Pi session dir under `/tmp/progress-verify/`. It removes the calling agent's `HERDR_*` and `PI_*` variables, so the probe never reports to your Herdr pane. The probe runs the code in this checkout, including uncommitted edits: it adds `-e <clone>` unless Pi's `settings.json` already loads this clone, and refuses when `settings.json` loads another `pi-progress` copy, which would register `/progress` twice. Only one instance at a time: `launch` refuses when one runs. Never drive your own Pi session.
 
 ## Launch
 

@@ -13,7 +13,7 @@ describe('platform commands', () => {
 
   it.each([
     ['darwin', { command: 'open', args: ['/r.html'] }],
-    ['win32', { command: 'cmd', args: ['/c', 'start', '', '/r.html'] }],
+    ['win32', { command: 'rundll32', args: ['url.dll,FileProtocolHandler', '/r.html'] }],
     ['linux', { command: 'xdg-open', args: ['/r.html'] }],
   ] as const)('opens the page on %s with the default app', (platform, expected) => {
     expect(openCommand(platform, '/r.html')).toEqual(expected);

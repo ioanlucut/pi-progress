@@ -38,7 +38,8 @@ export function clipboardCommand(platform: NodeJS.Platform, env: NodeJS.ProcessE
 /** The command that opens a file in the default app for this OS. */
 export function openCommand(platform: NodeJS.Platform, path: string): Command {
   if (platform === 'darwin') return { command: 'open', args: [path] };
-  if (platform === 'win32') return { command: 'cmd', args: ['/c', 'start', '', path] };
+  // No shell: `cmd /c start` would expand `%VAR%` and split at `&` in the path.
+  if (platform === 'win32') return { command: 'rundll32', args: ['url.dll,FileProtocolHandler', path] };
   return { command: 'xdg-open', args: [path] };
 }
 
